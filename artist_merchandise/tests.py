@@ -1,0 +1,291 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+from uuid import uuid4
+
+from django.contrib.auth import get_user_model
+from django.db import close_old_connections
+from django.test import TransactionTestCase, skipUnlessDBFeature
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIClient
+
+from artists.models import Artist
+from live_events.models import FinanceAudit
+from subscriptions.models import PlatformRevenue, Wallet, WalletTransaction
+
+from .models import Category, CommissionPolicy, Order, Product, RevenueEntry, Store, Variant, VariantChange
+from .services import checkout, shipment_transition
+
+ADDRESS = dict(recipient="Test Buyer", phone="09121234567", province="Tehran", city="Tehran",
+               address="Private street 1", postal_code="1234567890")
+
+
+def user(name, **kwargs):
+    return get_user_model().objects.create_user(email=f"{name}@example.test", username=name,
+                                                password="local-test", **kwargs)
+
+
+class MarketplaceTests(TransactionTestCase):
+    def setUp(self):
+        self.artist_user = user("seller")
+        self.buyer = user("buyer")
+        self.other = user("other")
+        self.admin = user("admin", is_staff=True, is_superuser=True)
+        self.store = Store.objects.create(artist=Artist.objects.create(user=self.artist_user, artistname="Seller"),
+                                          name="Store", shipping_price=10)
+        self.category, _ = Category.objects.get_or_create(code="CLOTHING", defaults={"name": "Clothing"})
+        self.product = Product.objects.create(store=self.store, category=self.category, title="Shirt",
+                                               slug="shirt", state="APPROVED", active=True)
+        self.variant = Variant.objects.create(product=self.product, sku="TEST", original_price=120,
+                                              selling_price=100, cost_price=50, artist_estimated_profit=50, stock=1)
+        self.client = APIClient()
+        self.client.force_authenticate(self.buyer)
+
+    def make_order(self, *variants, key=None):
+        payload = {"request_key": str(key or uuid4()), "address": ADDRESS,
+                   "items": [{"variant": variant.pk, "quantity": 1} for variant in variants or (self.variant,)]}
+        response = self.client.post("/api/orders/", payload, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        return f"/api/orders/{response.data['id']}/"
+
+    def test_catalog_private_fields_and_owner(self):
+        result = self.client.get(f"/api/artist-merchandise/{self.product.pk}/")
+        self.assertEqual(result.status_code, 200)
+        self.assertNotIn("cost_price", result.data["variants"][0])
+        self.assertNotIn("artist_estimated_profit", result.data["variants"][0])
+        manage = f"/api/artist-store-products/{self.product.pk}/variants/"
+        self.assertEqual(self.client.get(manage).status_code, 404)
+        self.client.force_authenticate(self.artist_user)
+        self.assertEqual(self.client.get(manage).data["results"][0]["cost_price"], "50")
+
+    def test_product_requires_matching_four_prices_and_logs_variant(self):
+        self.client.force_authenticate(self.artist_user)
+        path = "/api/artist-store-products/"
+        form = {"title": "New", "slug": "new", "category": self.category.pk,
+                "initial_variant": {"sku": "NEW", "original_price": "150", "selling_price": "100",
+                                    "cost_price": "120", "artist_estimated_profit": "-20"}}
+        for key in ("original_price", "selling_price", "cost_price", "artist_estimated_profit"):
+            incomplete = dict(form, initial_variant={k: v for k, v in form["initial_variant"].items() if k != key})
+            self.assertEqual(self.client.post(path, incomplete, format="json").status_code, 400)
+        mismatch = dict(form, initial_variant=dict(form["initial_variant"], artist_estimated_profit="20"))
+        self.assertEqual(self.client.post(path, mismatch, format="json").status_code, 400)
+        result = self.client.post(path, form, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        variant = Variant.objects.get(sku="NEW")
+        self.assertTrue(variant.needs_review)
+        self.assertEqual(VariantChange.objects.filter(variant=variant).count(), 1)
+        self.assertEqual(self.client.patch(f"{path}{result.data['id']}/variants/{variant.pk}/", {"stock": 3}).status_code, 200)
+        self.assertEqual(VariantChange.objects.filter(variant=variant).count(), 2)
+
+    def test_reservation_idempotency_expiry_and_bank_deferred(self):
+        key = uuid4()
+        order = self.make_order(key=key)
+        self.assertEqual(order, self.make_order(key=key))
+        with self.assertRaises(ValidationError):
+            checkout(self.other, uuid4(), [{"variant": self.variant.pk, "quantity": 1}], ADDRESS)
+        for _ in range(2):
+            response = self.client.post(order+"pay/", {"method": "DIRECT_BANK_GATEWAY"})
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(response.data["status"], "PENDING")
+            self.assertEqual(self.client.post("/api/merchandise-payments/callback/", {"status": "SUCCESS"}).status_code, 503)
+        self.assertFalse(RevenueEntry.objects.exists())
+        self.assertFalse(WalletTransaction.objects.exists())
+        Order.objects.update(expires_at=timezone.now()-timedelta(seconds=1))
+        self.assertEqual(self.client.get(order).data["state"], "EXPIRED")
+        self.make_order()
+
+    def test_wallet_multi_artist_snapshot_and_full_refund(self):
+        other_store = Store.objects.create(artist=Artist.objects.create(user=self.other, artistname="Other"), name="Other")
+        other_product = Product.objects.create(store=other_store, category=self.category, title="Hat", slug="hat",
+                                                state="APPROVED", active=True)
+        other_variant = Variant.objects.create(product=other_product, sku="HAT", original_price=90,
+                                               selling_price=80, cost_price=20, artist_estimated_profit=60, stock=1)
+        path = self.make_order(self.variant, other_variant)
+        Variant.objects.filter(pk=self.variant.pk).update(cost_price=75, artist_estimated_profit=25)
+        Wallet.objects.create(user=self.buyer, balance=208)
+        self.assertEqual(self.client.post(path+"pay/", {"method": "WALLET"}).status_code, 200)
+        self.assertEqual(self.client.post(path+"pay/", {"method": "WALLET"}).status_code, 200)
+        self.assertEqual(WalletTransaction.objects.count(), 1)
+        entries = list(RevenueEntry.objects.order_by("cost"))
+        self.assertEqual([(x.cost, x.platform_share, x.artist_share) for x in entries], [(20, 24, 36), (50, 20, 30)])
+        self.assertEqual(Wallet.objects.get(user=self.buyer).balance, 0)
+        CommissionPolicy.objects.create(platform_percent=30, effective_at=timezone.now(), created_by=self.admin, description="Future sale")
+        self.assertEqual(RevenueEntry.objects.filter(platform_percent=40).count(), 2)
+        order = Order.objects.get()
+        owner_shipment = order.shipments.get(store=self.store)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/shipping/{owner_shipment.pk}/destination/").status_code, 404)
+        self.client.force_authenticate(self.artist_user)
+        self.assertEqual(self.client.get(f"/api/shipping/{owner_shipment.pk}/destination/").data["recipient"], ADDRESS["recipient"])
+        self.assertEqual(self.client.get("/api/merchandise-revenue/").data["count"], 1)
+        self.assertEqual(self.client.post(path+"refund/").status_code, 403)
+        for shipment in order.shipments.all():
+            seller = shipment.store.artist.user
+            for state in ("PROCESSING", "PACKED", "SHIPPED", "DELIVERED", "RETURN_REQUESTED", "RETURNED"):
+                actor = self.buyer if state == "RETURN_REQUESTED" else seller
+                shipment_transition(actor, shipment.pk, state, tracking="TEST")
+        self.client.force_authenticate(self.admin)
+        for _ in range(2):
+            self.assertEqual(self.client.post(path+"refund/").status_code, 200)
+        self.assertEqual(Wallet.objects.get(user=self.buyer).balance, 208)
+        self.assertEqual(WalletTransaction.objects.filter(transaction_type="REFUND").count(), 1)
+        self.assertEqual(sum(RevenueEntry.objects.values_list("platform_share", flat=True)), 0)
+        self.assertEqual(sum(RevenueEntry.objects.values_list("artist_share", flat=True)), 0)
+        self.assertEqual(PlatformRevenue.objects.filter(merchandise_entry__isnull=False).count(), 4)
+        self.assertEqual(sum(PlatformRevenue.objects.values_list("amount", flat=True)), 0)
+        self.assertEqual(FinanceAudit.objects.filter(action="merch_wallet_refund").count(), 1)
+
+    def test_admin_approval_and_new_commission(self):
+        Product.objects.filter(pk=self.product.pk).update(state="DRAFT")
+        self.client.force_authenticate(None)
+        self.client.force_login(self.admin)
+        response = self.client.post("/admin/artist_merchandise/product/", {
+            "action": "set_approved", "_selected_action": self.product.pk, "index": 0,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.state, "APPROVED")
+        self.assertTrue(FinanceAudit.objects.filter(action="merch_product_approved").exists())
+
+        self.client.force_login(self.buyer)
+        admin_url = "/admin/artist_merchandise/commissionpolicy/add/"
+        self.assertNotEqual(self.client.get(admin_url).status_code, 200)
+        self.client.force_login(self.admin)
+        response = self.client.post(admin_url, {
+            "platform_percent": "30", "effective_at_0": "2025-01-01",
+            "effective_at_1": "00:00:00", "description": "Audited change", "_save": "Save",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.client.force_authenticate(self.buyer)
+        path = self.make_order()
+        Wallet.objects.create(user=self.buyer, balance=120)
+        self.assertEqual(self.client.post(path+"pay/", {"method": "WALLET"}).status_code, 200)
+        entry = RevenueEntry.objects.get()
+        self.assertEqual((entry.platform_percent, entry.platform_share, entry.artist_share), (30, 15, 35))
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_last_sku(self):
+        barrier = Barrier(2)
+
+        def attempt(buyer):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=5)
+                checkout(buyer, uuid4(), [{"variant": self.variant.pk, "quantity": 1}], ADDRESS)
+                return True
+            except ValidationError:
+                return False
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(sorted(pool.map(attempt, [self.buyer, self.other])), [False, True])
+
+    def test_address_tax_invoice_history_and_snapshot(self):
+        from .models import TaxPolicy
+
+        fields = {**ADDRESS, "country": "IR", "street": "Main", "number": "12"}
+        addresses = "/api/customer-addresses/"
+        created = self.client.post(addresses, {"details": fields}, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertTrue(created.data["is_default"])
+        address_id = created.data["id"]
+        address_path = f"{addresses}{address_id}/"
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(address_path).status_code, 404)
+        self.assertEqual(self.client.patch(address_path, {"details": {"number": "25"}}, format="json").status_code, 404)
+        self.client.force_authenticate(self.buyer)
+        payload = {"request_key": str(uuid4()), "address_id": address_id, "total": "1",
+                   "items": [{"variant": self.variant.pk, "quantity": 1}]}
+        quote = self.client.post("/api/cart/quote/", {"items": payload["items"]}, format="json")
+        self.assertEqual(quote.data["invoice"]["total"], "120")
+        result = self.client.post("/api/orders/", payload, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        path = f"/api/orders/{result.data['id']}/"
+        invoice = self.client.get(path+"invoice/").data
+        self.assertEqual((invoice["total"], invoice["tax"], invoice["shipping"]), ("120", "10", "10"))
+        self.assertEqual(self.client.patch(address_path, {"details": {"number": "25"}}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/orders/", payload, format="json").data["address"]["number"], "12")
+        self.assertEqual(self.client.delete(address_path).status_code, 204)
+        self.assertEqual(self.client.get(path).data["address"]["number"], "12")
+        self.client.force_authenticate(None)
+        self.client.force_login(self.admin)
+        admin_response = self.client.post("/admin/artist_merchandise/taxpolicy/add/", {
+            "rate": "20", "effective_at_0": "2025-01-01", "effective_at_1": "00:00:00",
+            "note": "Audit tax", "_save": "Save",
+        })
+        self.assertEqual(admin_response.status_code, 302)
+        self.assertTrue(TaxPolicy.objects.filter(rate=20).exists())
+        self.client.force_authenticate(self.buyer)
+        self.assertEqual(self.client.get(path+"invoice/").data["tax"], "10")
+        self.assertEqual(self.client.get(path+"tracking/").data["results"][0]["current"], "RESERVED")
+        self.assertEqual(self.client.get("/api/orders/history/").data["count"], 1)
+        self.assertEqual(self.client.post(path+"cancel/").status_code, 200)
+        fresh = self.client.post("/api/cart/quote/", {"items": payload["items"]}, format="json")
+        self.assertEqual(fresh.data["invoice"]["tax"], "20")
+
+    def test_return_quantity_refund_reverses_ledger_and_restocks_once(self):
+        self.variant.stock = 2
+        self.variant.save(update_fields=["stock"])
+        result = self.client.post("/api/orders/", {
+            "request_key": str(uuid4()), "address": ADDRESS,
+            "items": [{"variant": self.variant.pk, "quantity": 2}],
+        }, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        order = Order.objects.get()
+        Wallet.objects.create(user=self.buyer, balance=230)
+        path = f"/api/orders/{order.pk}/"
+        self.assertEqual(self.client.post(path+"pay/", {"method": "WALLET"}).status_code, 200)
+        shipment = order.shipments.get()
+        for state in ("PROCESSING", "PACKING", "READY_TO_SHIP", "SHIPPED", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"):
+            shipment_transition(self.artist_user, shipment.pk, state, tracking="TRACK-001")
+        line = shipment.lines.get()
+        response = self.client.post("/api/returns/", {
+            "shipment_id": shipment.pk, "lines": [{"line": line.pk, "quantity": 1}], "reason": "Wrong size",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        url = f"/api/returns/{response.data['id']}/"
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_authenticate(self.artist_user)
+        for state in ("UNDER_REVIEW", "APPROVED"):
+            self.assertEqual(self.client.post(url+"transition/", {"state": state}).status_code, 200)
+        self.client.force_authenticate(self.buyer)
+        self.assertEqual(self.client.post(url+"transition/", {"state": "RETURN_IN_TRANSIT"}).status_code, 200)
+        self.client.force_authenticate(self.artist_user)
+        self.assertEqual(self.client.post(url+"transition/", {"state": "RECEIVED", "restock": True}).status_code, 200)
+        self.assertEqual(self.client.post(url+"transition/", {"state": "REFUNDED"}).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        for _ in range(2):
+            refund = self.client.post(url+"transition/", {"state": "REFUNDED"})
+            self.assertEqual(refund.status_code, 200, refund.data)
+            self.assertEqual(refund.data["refund_amount"], "110")
+        self.variant.refresh_from_db()
+        self.assertEqual(self.variant.stock, 1)
+        self.assertEqual(Wallet.objects.get(user=self.buyer).balance, 110)
+        self.assertEqual(WalletTransaction.objects.filter(transaction_type="MERCH_RETURN").count(), 1)
+        self.assertEqual(RevenueEntry.objects.get(kind="REFUND").platform_share, -20)
+        self.client.force_authenticate(self.buyer)
+        timeline = self.client.get(path+"tracking/").data["results"]
+        self.assertTrue(any(event["current"] == "SHIPPED" and event["tracking"] == "TRACK-001" for event in timeline))
+
+    def test_store_creation_and_external_failed_payment_stays_unpaid(self):
+        Artist.objects.create(user=self.other, artistname="Other Store")
+        self.client.force_authenticate(self.other)
+        result = self.client.post("/api/artist-stores/", {"name": "New Store", "description": "About"})
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertEqual(self.client.post("/api/artist-stores/", {"name": "Second"}).status_code, 400)
+        self.assertEqual(self.client.patch(f"/api/artist-stores/{self.store.pk}/", {"name": "Overwrite"}).status_code, 403)
+        self.client.force_authenticate(self.buyer)
+        path = self.make_order()
+        result = self.client.post(path+"pay/", {"method": "TARA"})
+        self.assertEqual(result.status_code, 202)
+        from subscriptions.models import Payment
+        Payment.objects.filter(pk=result.data["payment_id"]).update(status="FAILED")
+        self.assertEqual(self.client.post(path+"pay/", {"method": "TARA"}).data["status"], "FAILED")
+        self.assertEqual(self.client.post(path+"pay/", {"method": "WALLET"}).status_code, 400)
+        self.assertEqual(self.client.get(path).data["state"], "RESERVED")
+        self.assertFalse(RevenueEntry.objects.exists())
+        self.assertFalse(WalletTransaction.objects.exists())

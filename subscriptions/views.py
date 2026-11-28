@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema, inline_serializer
 from .access import song_subscription_access
 from django.db import transaction
 from django.utils import timezone
@@ -1014,6 +1015,24 @@ class PurchaseSubscriptionView(APIView):
         IsAuthenticated
     ]
 
+    @extend_schema(
+        request=inline_serializer("SubscriptionPurchaseInput", fields={"plan_id": serializers.UUIDField()}),
+        responses={
+            202: inline_serializer("ListeningPurchasePending", fields={
+                "status": serializers.ChoiceField(choices=["PENDING"]),
+                "payment_id": serializers.UUIDField(),
+                "subscription_id": serializers.UUIDField(),
+                "amount": serializers.CharField(),
+            }),
+            201: inline_serializer("WalletSubscriptionPurchase", fields={
+                "status": serializers.CharField(),
+                "message": serializers.CharField(),
+                "balance": serializers.CharField(),
+                "payment_id": serializers.UUIDField(),
+                "subscription": SubscriptionSerializer(),
+            }),
+        },
+    )
     @transaction.atomic
     def post(self, request):
 
@@ -1047,6 +1066,12 @@ class PurchaseSubscriptionView(APIView):
                     status.HTTP_404_NOT_FOUND
                 ),
             )
+
+        if plan.listening_capacity is not None:
+            from listening_rooms.payments import prepare_purchase
+
+            purchase = prepare_purchase(request.user, plan)
+            return Response(purchase, status=status.HTTP_202_ACCEPTED)
 
         # ----------------------------------------
         # Get or create wallet

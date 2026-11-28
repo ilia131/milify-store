@@ -19,6 +19,7 @@ class SubscriptionPlanSerializer(
             "description",
             "price",
             "duration_days",
+            "listening_capacity",
         ]
 
 

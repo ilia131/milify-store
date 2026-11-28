@@ -11,6 +11,9 @@ class SEOPage(models.Model):
         ("PLAYLIST", "Playlist"),
         ("GENRE", "Genre"),
         ("SEARCH", "Search"),
+        ("STORE_PRODUCT", "Store product"),
+        ("STORE_CATEGORY", "Store category"),
+        ("STORE_ARTIST", "Artist storefront"),
     ]
 
     page_type = models.CharField(
@@ -105,6 +108,12 @@ class SEOPage(models.Model):
     )
 
     class Meta:
+
+        constraints = [models.UniqueConstraint(
+            fields=["page_type", "object_id"],
+            condition=models.Q(page_type__in=["STORE_PRODUCT", "STORE_CATEGORY", "STORE_ARTIST"]),
+            name="seo_store_entity_unique",
+        )]
 
         ordering = [
             "-updated_at"

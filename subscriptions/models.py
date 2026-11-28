@@ -40,7 +40,26 @@ class Wallet(models.Model):
 
 class WalletTransaction(models.Model):
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["merchandise_order", "transaction_type"],
+                condition=models.Q(merchandise_order__isnull=False, transaction_type__in=["MERCH_PURCHASE", "REFUND"]),
+                name="unique_merch_order_ledger_entry",
+            ),
+            models.UniqueConstraint(
+                fields=["ticket_order", "transaction_type"],
+                condition=models.Q(ticket_order__isnull=False, transaction_type__in=["TICKET_PURCHASE", "REFUND"]),
+                name="unique_ticket_order_ledger_entry",
+            ),
+        ]
+
     TYPE_CHOICES = [
+        ("TOP_UP", "Top up"),
+        ("TICKET_PURCHASE", "Ticket purchase"),
+        ("MERCH_PURCHASE", "Merchandise purchase"),
+        ("MERCH_RETURN", "Merchandise return"),
+        ("ADJUSTMENT", "Adjustment"),
         (
             "DEPOSIT",
             "Deposit"
@@ -85,6 +104,11 @@ class WalletTransaction(models.Model):
         choices=TYPE_CHOICES,
     )
 
+    payment = models.ForeignKey("Payment", null=True, blank=True, on_delete=models.PROTECT)
+    merchandise_return = models.OneToOneField("artist_merchandise.ReturnRequest", null=True, blank=True, on_delete=models.PROTECT)
+    merchandise_order = models.ForeignKey("artist_merchandise.Order", null=True, blank=True, on_delete=models.PROTECT)
+    ticket_order = models.ForeignKey("live_events.TicketOrder", null=True, blank=True, on_delete=models.PROTECT)
+
     description = models.CharField(
         max_length=255,
         blank=True,
@@ -103,6 +127,8 @@ class WalletTransaction(models.Model):
         )
 
 class SubscriptionPlan(models.Model):
+    listening_capacity = models.PositiveSmallIntegerField(null=True, blank=True)
+
 
     id = models.UUIDField(
         primary_key=True,
@@ -210,6 +236,14 @@ class Subscription(models.Model):
     
 
 class Payment(models.Model):
+
+    purpose = models.CharField(max_length=32, default="LEGACY")
+    request_key = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "purpose", "request_key"], name="unique_payment_request"),
+        ]
 
     STATUS_CHOICES = [
         ("PENDING", "Pending"),
@@ -468,7 +502,13 @@ class ArtistSubscriptionTrack(models.Model):
 
 class PlatformRevenue(models.Model):
 
+    merchandise_entry = models.OneToOneField(
+        "artist_merchandise.RevenueEntry", null=True, blank=True, on_delete=models.PROTECT,
+    )
+
     REVENUE_TYPES = [
+        ("MERCH_SALE", "Merchandise sale"),
+        ("MERCH_REFUND", "Merchandise refund"),
         (
             "BEAT_SALE",
             "Beat Sale",

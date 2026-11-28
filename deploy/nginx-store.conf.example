@@ -1,0 +1,18 @@
+server {
+    listen 80;
+    server_name store.milify.ir;
+    return 308 https://store.milify.ir$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name store.milify.ir;
+    ssl_certificate /etc/letsencrypt/live/store.milify.ir/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/store.milify.ir/privkey.pem;
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}

@@ -80,6 +80,11 @@ INSTALLED_APPS = [
     "storages",
     "ads",
     "subscriptions",
+    "listening_rooms",
+    "mobile_auth",
+    "live_events",
+    "artist_merchandise",
+    "channels",
     "seo",
     "social_django",
     # "recommendations",
@@ -388,3 +393,14 @@ SOCIAL_AUTH_GOOGLE_OAUTH2_SCOPE = [
 ]
 GOOGLE_CLIENT_ID = SOCIAL_AUTH_GOOGLE_OAUTH2_KEY
 GOOGLE_CLIENT_SECRET = SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET
+
+ASGI_APPLICATION = "backend.asgi.application"
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1")]},
+    }
+}
+
+# Public routes stay deferred until a reviewed SMS integration is available.
+MOBILE_OTP_ENABLED = os.getenv("MOBILE_OTP_ENABLED", "false").lower() == "true"

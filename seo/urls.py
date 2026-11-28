@@ -1,3 +1,4 @@
+from . import store
 from django.urls import path
 
 from .views import (
@@ -8,6 +9,8 @@ from .views import (
 
 
 urlpatterns = [
+    path("store/sitemap/", store.sitemap),
+    path("store/<str:entity>/<str:key>/", store.metadata),
     path(
         "artist/<str:artistname>/",
         ArtistSEOView.as_view(),

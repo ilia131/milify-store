@@ -176,3 +176,7 @@ ytmusicapi==1.12.1
 zipp==4.1.0
 zope.event==6.2
 zope.interface==8.4
+
+channels==4.3.2
+channels-redis==4.3.0
+phonenumbers==9.0.44
