@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from live_events.services import audit
 
 from . import addresses, returns, services
-from .models import CartItem, Category, CustomerAddress, Order, OrderLine, Product, ProductImage, RevenueEntry, ReturnRequest, Shipment, Store, Variant, VariantChange
+from .models import CartItem, Category, CustomerAddress, Order, OrderLine, Product, ProductImage, RevenueEntry, ReturnRequest, Shipment, Store, Variant
 from .serializers import (
     CategorySerializer, CheckoutInput, CustomerAddressSerializer, HistorySerializer, ImageSerializer, ItemInput, OrderSerializer, PrivateVariantSerializer,
     ProductCreateSerializer, ProductSerializer, RevenueSerializer, ReturnSerializer, ShipmentSerializer, StoreSerializer,
@@ -140,7 +140,7 @@ class ManageProductsViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mi
         except IntegrityError as exc:
             raise serializers.ValidationError("Product slug or SKU conflicts with an existing record.") from exc
         serializer.instance = product
-        record_variant(self.request.user, variant, {})
+        services.record_variant(self.request.user, variant, {})
         audit(self.request.user, "merch_product_create", product)
 
     @transaction.atomic
@@ -169,7 +169,7 @@ class ManageProductsViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mi
                 variant = form.save(product=product)
         except IntegrityError as exc:
             raise serializers.ValidationError({"sku": "SKU conflicts with an existing record."}) from exc
-        record_variant(request.user, variant, {})
+        services.record_variant(request.user, variant, {})
         return Response(form.data, status=201)
 
     @action(detail=True, methods=["patch"], url_path=r"variants/(?P<variant_id>[0-9]+)")
@@ -177,7 +177,7 @@ class ManageProductsViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mi
     def variant(self, request, pk=None, variant_id=None):
         product = self.get_object()
         variant = get_object_or_404(Variant.objects.select_for_update(), product=product, pk=variant_id)
-        before = snapshot_variant(variant)
+        before = services.snapshot_variant(variant)
         form = PrivateVariantSerializer(variant, data=request.data, partial=True)
         form.is_valid(raise_exception=True)
         if "stock" in form.validated_data:
@@ -189,7 +189,7 @@ class ManageProductsViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mi
                 variant = form.save()
         except IntegrityError as exc:
             raise serializers.ValidationError({"sku": "SKU conflicts with an existing record."}) from exc
-        record_variant(request.user, variant, before)
+        services.record_variant(request.user, variant, before)
         return Response(form.data)
 
     @action(detail=True, methods=["post"])
@@ -212,21 +212,6 @@ class ManageProductsViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mi
         image.delete()
         Product.objects.filter(pk=product.pk).update(state="DRAFT")
         return Response(status=204)
-
-
-def snapshot_variant(variant):
-    return {field: str(getattr(variant, field)) for field in (
-        "original_price", "selling_price", "cost_price", "artist_estimated_profit", "stock", "active", "sku",
-    )}
-
-
-def record_variant(user, variant, before):
-    after = snapshot_variant(variant)
-    if before != after:
-        VariantChange.objects.create(variant=variant, actor=user, before=before, after=after)
-        audit(user, "merch_sku_change", variant)
-    if not before or any(before.get(key) != after[key] for key in after if key != "stock"):
-        Product.objects.filter(pk=variant.product_id).update(state="DRAFT")
 
 
 class QuoteInput(serializers.Serializer):

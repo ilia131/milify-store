@@ -15,9 +15,24 @@ from live_events.services import audit
 from subscriptions.models import Payment, PlatformRevenue, Wallet, WalletTransaction
 
 from .checkout import allocation, breakdown, current_tax, history
-from .models import CommissionPolicy, Order, OrderLine, Product, RevenueEntry, Shipment, Variant
+from .models import CommissionPolicy, Order, OrderLine, Product, RevenueEntry, Shipment, Variant, VariantChange
 
 PROVIDERS = ("DIRECT_BANK_GATEWAY", "SNAPP_PAY", "DIGIPAY", "TOROB_PAY", "TARA")
+
+
+def snapshot_variant(variant):
+    return {field: str(getattr(variant, field)) for field in (
+        "original_price", "selling_price", "cost_price", "artist_estimated_profit", "stock", "active", "sku",
+    )}
+
+
+def record_variant(user, variant, before, *, reset_approval=True):
+    after = snapshot_variant(variant)
+    if before != after:
+        VariantChange.objects.create(variant=variant, actor=user, before=before, after=after)
+        audit(user, "merch_sku_change", variant)
+    if reset_approval and (not before or any(before.get(key) != after[key] for key in after if key != "stock")):
+        Product.objects.filter(pk=variant.product_id).update(state="DRAFT")
 
 
 def available(variant, now):
@@ -26,6 +41,13 @@ def available(variant, now):
         shipment__order__expires_at__gt=now,
     ).aggregate(quantity=Sum("quantity"))["quantity"] or 0
     return variant.stock - reserved
+
+
+def commission_percent(at):
+    percent = CommissionPolicy.objects.filter(effective_at__lte=at).order_by(
+        "-effective_at", "-pk",
+    ).values_list("platform_percent", flat=True).first()
+    return percent if percent is not None else Decimal("40")
 
 
 def price_items(variants, products, quantities, now):
@@ -95,7 +117,8 @@ def checkout(user, key, items, address=None, *, address_id=None, save_address=Fa
     invoice, invoices, stores = price_items(variants, products, quantities, now)
     total = Decimal(invoice["total"])
     order = Order.objects.create(user=user, request_key=key, request_digest=signature,
-                                 address=address, total=total, invoice=invoice, expires_at=now + timedelta(minutes=15))
+                                 address=address, total=total, invoice=invoice,
+                                 platform_percent=commission_percent(now), expires_at=now + timedelta(minutes=15))
     shipments = {
         pk: Shipment.objects.create(order=order, store=store, price=store.shipping_price, method=store.shipping_method, invoice=invoices[pk],
             shipping_details={"weight_grams": sum(products[v.product_id].weight_grams * quantities[v.pk]
@@ -157,9 +180,9 @@ def pay_wallet(user, pk):
     if wallet.balance < order.total:
         raise ValidationError("Insufficient Wallet balance.")
     ensure_payable(order)
-    percent = CommissionPolicy.objects.filter(effective_at__lte=timezone.now()).order_by(
-        "-effective_at", "-pk").values_list("platform_percent", flat=True).first()
-    percent = percent if percent is not None else Decimal("40")
+    percent = order.platform_percent
+    if percent is None:
+        percent = commission_percent(timezone.now())
     order.payment = Payment.objects.create(user=user, amount=order.total, purpose="MERCH_WALLET",
                                            status="SUCCESS", paid_at=timezone.now())
     wallet_entry(wallet, order, -order.total, "MERCH_PURCHASE")

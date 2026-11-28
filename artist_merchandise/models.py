@@ -105,6 +105,7 @@ class Order(models.Model):
     address = models.JSONField()
     invoice = models.JSONField(default=dict, blank=True)
     total = models.DecimalField(max_digits=12, decimal_places=0)
+    platform_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, editable=False)
     state = models.CharField(max_length=12, default="RESERVED")
     expires_at = models.DateTimeField()
     payment = models.OneToOneField("subscriptions.Payment", null=True, on_delete=models.PROTECT)

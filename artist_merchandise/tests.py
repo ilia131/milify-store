@@ -1,12 +1,16 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from io import BytesIO
 from threading import Barrier
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections
-from django.test import TransactionTestCase, skipUnlessDBFeature
+from django.test import TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.utils import timezone
+from PIL import Image
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
@@ -26,6 +30,10 @@ def user(name, **kwargs):
                                                 password="local-test", **kwargs)
 
 
+@override_settings(STORAGES={
+    "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+})
 class MarketplaceTests(TransactionTestCase):
     def setUp(self):
         self.artist_user = user("seller")
@@ -136,6 +144,99 @@ class MarketplaceTests(TransactionTestCase):
         self.assertEqual(PlatformRevenue.objects.filter(merchandise_entry__isnull=False).count(), 4)
         self.assertEqual(sum(PlatformRevenue.objects.values_list("amount", flat=True)), 0)
         self.assertEqual(FinanceAudit.objects.filter(action="merch_wallet_refund").count(), 1)
+
+    def admin_product_form(self, *, editing=False):
+        data = {
+            "store": self.store.pk, "category": self.category.pk,
+            "title": "Admin sunglasses", "slug": "admin-sunglasses", "description": "Case included",
+            "specifications": '{"frame": "metal"}', "weight_grams": "120", "dimensions_cm": '{"width": 15}',
+            "state": "APPROVED", "active": "on", "_save": "Save",
+            "variants-TOTAL_FORMS": "1", "variants-INITIAL_FORMS": "0",
+            "variants-0-sku": "ADMIN-EYEWEAR", "variants-0-attributes": '{"color": "black"}',
+            "variants-0-original_price": "120", "variants-0-selling_price": "100",
+            "variants-0-cost_price": "50", "variants-0-artist_estimated_profit": "50",
+            "variants-0-stock": "3", "variants-0-purchase_limit": "10", "variants-0-active": "on",
+            "images-TOTAL_FORMS": "0", "images-INITIAL_FORMS": "0",
+        }
+        if editing:
+            data.update({
+                "variants-INITIAL_FORMS": "1", "variants-0-id": self.variant.pk,
+                "variants-0-sku": self.variant.sku, "variants-0-previous_stock": self.variant.stock,
+                "variants-0-stock": self.variant.stock,
+            })
+        return data
+
+    def test_admin_creates_and_publishes_to_artist_store_without_private_costs(self):
+        self.client.force_login(self.admin)
+        path = "/admin/artist_merchandise/product/add/"
+        self.assertContains(self.client.get(path), self.store.artist.artistname)
+        data = self.admin_product_form()
+        bad_data = dict(data, **{"variants-0-artist_estimated_profit": "49"})
+        self.assertEqual(self.client.post(path, bad_data).status_code, 200)
+        self.assertFalse(Product.objects.filter(slug=data["slug"]).exists())
+        image_bytes = BytesIO()
+        Image.new("RGB", (2, 2)).save(image_bytes, format="PNG")
+        data.update({
+            "images-TOTAL_FORMS": "1", "images-0-position": "0",
+            "images-0-image": SimpleUploadedFile("eyewear.png", image_bytes.getvalue(), "image/png"),
+        })
+        response = self.client.post(path, data)
+        self.assertEqual(response.status_code, 302)
+        product = Product.objects.get(slug=data["slug"])
+        self.assertTrue(product.images.get().image.name.endswith("eyewear.png"))
+        self.assertEqual(product.store.artist_id, self.store.artist_id)
+        variant = product.variants.get()
+        self.assertEqual((variant.sku, variant.stock, variant.estimated_profit), ("ADMIN-EYEWEAR", 3, 50))
+        self.assertTrue(VariantChange.objects.filter(variant=variant, actor=self.admin).exists())
+        self.assertTrue(FinanceAudit.objects.filter(actor=self.admin, action="merch_admin_product_create").exists())
+
+        self.client.logout()
+        for query in ({}, {"store": self.store.pk}, {"artist": self.store.artist_id}):
+            response = self.client.get("/api/artist-merchandise/", query)
+            self.assertEqual(response.status_code, 200)
+            row = next(row for row in response.data["results"] if row["id"] == product.pk)
+            self.assertNotIn("cost_price", row["variants"][0])
+            self.assertNotIn("artist_estimated_profit", row["variants"][0])
+        self.assertEqual(self.client.get(f"/api/artist-stores/{self.store.pk}/").status_code, 200)
+
+    def test_admin_product_permissions_and_delegated_draft(self):
+        staff = user("catalog_staff", is_staff=True)
+        self.client.force_login(staff)
+        path = "/admin/artist_merchandise/product/add/"
+        self.assertEqual(self.client.post(path, self.admin_product_form()).status_code, 403)
+        staff.user_permissions.add(Permission.objects.get(
+            content_type__app_label="artist_merchandise", codename="add_product",
+        ))
+        self.assertEqual(self.client.post(path, self.admin_product_form()).status_code, 302)
+        product = Product.objects.get(slug="admin-sunglasses")
+        self.assertEqual(product.state, Product.State.DRAFT)
+        self.assertFalse(product.active)
+        self.assertEqual(self.client.get(f"/api/artist-merchandise/{product.pk}/").status_code, 404)
+
+    def test_admin_rejects_stale_stock_and_edits_preserve_order_snapshots(self):
+        path = self.make_order()
+        self.client.force_authenticate(None)
+        self.client.force_login(self.admin)
+        url = f"/admin/artist_merchandise/product/{self.product.pk}/change/"
+        data = self.admin_product_form(editing=True)
+        for invalid_stock in ({"variants-0-previous_stock": "2"}, {"variants-0-stock": "0"}):
+            response = self.client.post(url, dict(data, **invalid_stock))
+            self.assertEqual(response.status_code, 200)
+        response = self.client.post(url, dict(data, **{
+            "variants-0-selling_price": "110", "variants-0-cost_price": "70",
+            "variants-0-artist_estimated_profit": "40", "variants-0-stock": "4",
+        }))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(VariantChange.objects.filter(
+            variant=self.variant, before__stock="1", after__stock="4",
+        ).exists())
+        CommissionPolicy.objects.create(platform_percent=30, effective_at=timezone.now(), created_by=self.admin)
+        self.client.force_authenticate(self.buyer)
+        Wallet.objects.create(user=self.buyer, balance=120)
+        self.assertEqual(self.client.post(path + "pay/", {"method": "WALLET"}).status_code, 200)
+        sale = RevenueEntry.objects.get()
+        self.assertEqual((sale.gross, sale.cost, sale.platform_percent, sale.platform_share, sale.artist_share),
+                         (100, 50, 40, 20, 30))
 
     def test_admin_approval_and_new_commission(self):
         Product.objects.filter(pk=self.product.pk).update(state="DRAFT")
