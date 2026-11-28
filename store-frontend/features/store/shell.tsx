@@ -37,11 +37,55 @@ export function Header(){
   </div>
  </header>;
 }
-export function Footer(){
- const categories=useStoreCategoriesQuery();
- return <footer className="mt-8 bg-neutral-950 text-neutral-100"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:grid-cols-3 md:px-8">
- <div><strong>میلی‌فای استور</strong><p className="mt-2 text-sm text-neutral-400">فروشگاه محصولات اختصاصی هنرمندان میلی‌فای</p></div>
- <details><summary>دسته‌بندی‌ها</summary><div className="mt-3 grid gap-2 text-sm">{categories.data?.results.map(c=><Link key={c.code} href={`/category/${c.code.toLowerCase()}/`}>{c.name}</Link>)}</div></details>
- <div className="grid h-fit gap-2 text-sm"><Link href="/account/orders/">پیگیری سفارش</Link><Link href="/account/addresses/">آدرس‌های من</Link><a href="https://milify.ir/">میلی‌فای موسیقی</a></div>
- </div></footer>;
+export function Footer() {
+  const categories = useStoreCategoriesQuery();
+
+  return (
+    <footer className="mt-8 bg-neutral-950 text-neutral-100">
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:grid-cols-2 md:grid-cols-4 md:px-8">
+        <div>
+          <strong>میلی‌فای استور</strong>
+          <p className="mt-2 text-sm text-neutral-400">
+            فروشگاه محصولات اختصاصی هنرمندان میلی‌فای
+          </p>
+        </div>
+
+        <details>
+          <summary>دسته‌بندی‌ها</summary>
+          <div className="mt-3 grid gap-2 text-sm">
+            {categories.data?.results.map(c => (
+              <Link key={c.code} href={`/category/${c.code.toLowerCase()}/`}>
+                {c.name}
+              </Link>
+            ))}
+          </div>
+        </details>
+
+        <div className="grid h-fit gap-2 text-sm">
+          <Link href="/account/orders/">پیگیری سفارش</Link>
+          <Link href="/account/addresses/">آدرس‌های من</Link>
+          <a href="https://milify.ir/">میلی‌فای موسیقی</a>
+        </div>
+
+        <div className="flex items-center justify-center md:justify-end">
+
+<a
+  referrerPolicy="origin"
+  target="_blank"
+  rel="noopener noreferrer"
+  href="https://trustseal.enamad.ir/?id=8966597&Code=E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
+>
+  <img
+    referrerPolicy="origin"
+    src="https://trustseal.enamad.ir/logo.aspx?id=8966597&Code=E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
+    alt="نماد اعتماد الکترونیکی میلی‌فای استور"
+    style={{ cursor: "pointer" }}
+    code="E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
+  />
+</a>
+
+        </div>
+      </div>
+    </footer>
+  );
 }
