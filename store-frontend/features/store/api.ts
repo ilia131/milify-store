@@ -12,7 +12,7 @@ export type CartRow = { variant: number; quantity: number; product: number; titl
 export type Address = { id: number; is_default: boolean; details: Record<string, string> };
 export type Invoice = Record<string, string>;
 export type Order = { id: string; total: string; state: string; created_at: string; address: Record<string,string>;
-  payment: string|null; invoice: Invoice; shipments: {id:number; state:string; tracking:string; method:string;
+  payment: string|null; expires_at:string; payment_status:string; payment_reference:string|null; invoice: Invoice; shipments: {id:number; state:string; tracking:string; method:string;
   shipping_details: {estimated_delivery?:string}; lines: {id:number; product_title:string; quantity:number}[]}[] };
 export type Event = { current:string; created_at:string; tracking:string; note:string };
 export type Ledger = { id:string; amount:string; transaction_type:string; created_at:string; merchandise_order?:string; payment:string|null };
@@ -34,6 +34,14 @@ const storeApi = apiSlice.enhanceEndpoints({ addTagTypes: ["StoreCart","StoreOrd
     storeAddressAction:b.mutation<unknown,{id:number;remove?:boolean}>({query:({id,remove})=>({url:`customer-addresses/${id}/${remove?"":"set-default/"}`,method:remove?"DELETE":"POST"}),invalidatesTags:["StoreAddresses"]}),
     storeCreate:b.mutation<Order,{request_key:string;items:Items;address_id:number}>({query:body=>({url:"orders/",method:"POST",body}),invalidatesTags:["StoreOrders"]}),
     storePay:b.mutation<Order,string>({query:id=>({url:`orders/${id}/pay/`,method:"POST",body:{method:"WALLET"}}),invalidatesTags:["StoreOrders","StoreBalance"]}),
+    storeZibalStart:b.mutation<{checkout:string;status:string},string>({
+      query:id=>({url:`orders/${id}/pay/`,method:"POST",body:{method:"DIRECT_BANK_GATEWAY"}}),
+      invalidatesTags:["StoreOrders"],
+    }),
+    storeZibalVerify:b.mutation<Order,string>({
+      query:id=>({url:`orders/${id}/verify-payment/`,method:"POST"}),
+      invalidatesTags:["StoreOrders"],
+    }),
     storeOrders:b.query<Page<Order>,number>({query:page=>({url:"orders/history/",params:{page}}),providesTags:["StoreOrders"]}),
     storeOrder:b.query<Order,string>({query:id=>`orders/${id}/`,providesTags:["StoreOrders"]}),
     storeInvoice:b.query<Invoice,string>({query:id=>`orders/${id}/invoice/`}),
@@ -48,5 +56,5 @@ export const {
  useStoreCheckoutItemsQuery,useStoreCartSetMutation,useStoreCartRemoveMutation,useStoreQuoteMutation,useStoreAddressesQuery,
  useStoreAddressSaveMutation,useStoreAddressActionMutation,useStoreCreateMutation,useStorePayMutation,
  useStoreOrdersQuery,useStoreOrderQuery,useStoreInvoiceQuery,useStoreTrackingQuery,useStoreBalanceQuery,
- useStoreLedgerQuery,useStoreProvidersQuery,
+ useStoreLedgerQuery,useStoreProvidersQuery,useStoreZibalStartMutation,useStoreZibalVerifyMutation,
 } = storeApi;

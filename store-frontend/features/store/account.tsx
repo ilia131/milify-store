@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
-import {useState,type FormEvent} from "react";
+import {useState} from "react";
 import {apiSlice} from "@/redux/services/apiSlice";
 import {useDispatch} from "react-redux";
-import {useProfileQuery,useLoginMutation,useLogoutMutation,useRegisterMutation,usePasswordMutation} from "./session";
+import {useProfileQuery,useUpdateProfileMutation,useLoginMutation,useLogoutMutation,useRegisterMutation,usePasswordMutation} from "./session";
 import {type Address,useStoreAddressesQuery,useStoreAddressActionMutation,useStoreAddressSaveMutation,useStoreBalanceQuery,useStoreLedgerQuery,useStoreOrderQuery,useStoreOrdersQuery,useStoreTrackingQuery,useStoreInvoiceQuery,useStorePayMutation,useStoreProvidersQuery} from "./api";
+import {digits,FormInput,loginRules,mobile,passwordRules,signupRules,useValidatedForm,type Rules} from "./forms";
+import {ZibalButtons} from "./payment";
 import {card,control,date,errorText,label,money,Pager,primary,SignIn,State} from "./ui";
 
 export function AccountNav() {
@@ -13,55 +15,106 @@ export function AccountNav() {
  </nav>;
 }
 
+const profileRules:Rules={first_name:{required:true,max:120},last_name:{required:true,max:120}};
+
+function ProfileForm({firstName,lastName}:{firstName:string;lastName:string}){
+ const [update,mutation]=useUpdateProfileMutation();
+ const [status,setStatus]=useState("");
+ const form=useValidatedForm();
+ return <form className="mb-6 grid gap-3 border-b pb-5 sm:grid-cols-2" noValidate aria-busy={mutation.isLoading}
+  onChange={form.onChange} onSubmit={event=>{
+   setStatus("");
+   void form.submit(event,profileRules,async values=>{
+    await update({first_name:values.first_name,last_name:values.last_name}).unwrap();
+    setStatus("اطلاعات پروفایل ذخیره شد.");
+   },setStatus);
+  }}>
+  <FormInput label="نام" name="first_name" defaultValue={firstName} autoComplete="given-name" maxLength={120} error={form.errors.first_name} required/>
+  <FormInput label="نام خانوادگی" name="last_name" defaultValue={lastName} autoComplete="family-name" maxLength={120} error={form.errors.last_name} required/>
+  <button className={primary} disabled={mutation.isLoading}>{mutation.isLoading?"در حال ذخیره…":"ذخیرهٔ مشخصات"}</button>
+  <p role="status" className="text-sm">{status}</p>
+ </form>;
+}
+
 export function Account(){
  const profile=useProfileQuery();
  const [login,logging]=useLoginMutation(),[register,registering]=useRegisterMutation(),[logout]=useLogoutMutation(),[password,changing]=usePasswordMutation();
  const [mode,setMode]=useState(false),[status,setStatus]=useState("");
  const dispatch=useDispatch();
- async function submit(e:FormEvent<HTMLFormElement>) {
-  e.preventDefault(); const body=Object.fromEntries(new FormData(e.currentTarget)) as Record<string,string>;
-  try {
-    if(mode){await register(body).unwrap();setMode(false);setStatus("حساب ایجاد شد. اکنون وارد شوید.");}
-    else{await login({email:body.email,password:body.password}).unwrap();setStatus("");}
-  } catch(error){setStatus(errorText(error));}
- }
+ const form=useValidatedForm();
+ const busy=logging.isLoading||registering.isLoading||changing.isLoading;
  if(profile.isLoading)return <State loading error={false}>{null}</State>;
  return <><AccountNav/><div className={card+" mx-auto max-w-xl"}>
  <h1 className="mb-4 text-2xl font-black">{profile.data?"حساب کاربری":mode?"ثبت‌نام":"ورود به حساب"}</h1>
  {profile.data?<><div className="mb-4 grid gap-2"><strong>{profile.data.first_name} {profile.data.last_name}</strong><p dir="ltr" className="text-right">{profile.data.email}</p></div>
-  <form className="grid gap-3" onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;
-    try{await password(Object.fromEntries(new FormData(form)) as Record<string,string>).unwrap();form.reset();setStatus("رمز عبور تغییر کرد.");}catch(error){setStatus(errorText(error));}}}>
+  <ProfileForm firstName={profile.data.first_name} lastName={profile.data.last_name}/>
+  <form noValidate aria-busy={busy} className="grid gap-3" onChange={form.onChange} onSubmit={event=>{
+   const element=event.currentTarget;
+   setStatus("");
+   void form.submit(event,passwordRules,async body=>{
+    await password(body).unwrap();element.reset();setStatus("رمز عبور تغییر کرد.");
+   },setStatus);
+  }}>
    <h2 className="font-bold">تغییر رمز عبور</h2>
-   {([["current_password","رمز فعلی"],["new_password","رمز جدید"],["confirm_password","تکرار رمز جدید"]] as const).map(([key,title])=><label key={key}>{title}<input className={control} name={key} type="password" required/></label>)}
-   <button className={primary} disabled={changing.isLoading}>ثبت رمز جدید</button>
+   {([["current_password","رمز فعلی"],["new_password","رمز جدید"],["confirm_password","تکرار رمز جدید"]] as const).map(([key,title])=>
+    <FormInput key={key} label={title} name={key} error={form.errors[key]} autoComplete={key==="current_password"?"current-password":"new-password"} type="password" maxLength={128} required/>)}
+   <button className={primary} disabled={busy}>{busy?"در حال ذخیره…":"ثبت رمز جدید"}</button>
   </form>
-  <button className="mt-4 underline" onClick={async()=>{try{await logout().unwrap();dispatch(apiSlice.util.resetApiState());setStatus("");}catch(error){setStatus(errorText(error));}}}>خروج از حساب</button>
- </>:<><form className="grid gap-3" onSubmit={submit}>
-   {mode&&([["first_name","نام"],["last_name","نام خانوادگی"],["username","نام کاربری"]] as const).map(([key,title])=><label key={key}>{title}<input name={key} className={control} required/></label>)}
-   <label>ایمیل<input className={control} name="email" dir="ltr" type="email" autoComplete="email" required/></label>
-   <label>رمز عبور<input className={control} name="password" type="password" autoComplete={mode?"new-password":"current-password"} required/></label>
-   {mode&&<label>تکرار رمز<input className={control} name="re_password" type="password" autoComplete="new-password" required/></label>}
-   <button className={primary} disabled={logging.isLoading||registering.isLoading}>{mode?"ایجاد حساب":"ورود"}</button>
- </form><button className="mt-4 underline" onClick={()=>{setMode(!mode);setStatus("");}}>{mode?"ورود به حساب موجود":"ساخت حساب جدید"}</button></>}
+  <button className="mt-4 underline" onClick={async()=>{try{await logout().unwrap();dispatch(apiSlice.util.resetApiState());form.clear();setStatus("");}catch(error){setStatus(errorText(error));}}}>خروج از حساب</button>
+ </>:<><form className="grid gap-3" noValidate aria-busy={busy} onChange={form.onChange} onSubmit={event=>{
+  setStatus("");
+  void form.submit(event,mode?signupRules:loginRules,async body=>{
+   if(mode){await register(body).unwrap();setMode(false);setStatus("حساب ایجاد شد. اکنون وارد شوید.");}
+   else{await login({email:body.email,password:body.password}).unwrap();}
+  },setStatus);
+ }}>
+   {mode&&([["first_name","نام","given-name"],["last_name","نام خانوادگی","family-name"],["username","نام کاربری","username"]] as const).map(([key,title,auto])=>
+    <FormInput key={key} label={title} name={key} autoComplete={auto} error={form.errors[key]} maxLength={120} required/>)}
+   <FormInput label="ایمیل" name="email" dir="ltr" type="email" autoComplete="email" maxLength={255} error={form.errors.email} required/>
+   <FormInput label="رمز عبور" name="password" type="password" autoComplete={mode?"new-password":"current-password"} maxLength={128} error={form.errors.password} required/>
+   {mode&&<FormInput label="تکرار رمز عبور" name="re_password" type="password" autoComplete="new-password" maxLength={128} error={form.errors.re_password} required/>}
+   <button className={primary} disabled={busy}>{busy?"در حال ارسال…":mode?"ایجاد حساب":"ورود"}</button>
+ </form><button className="mt-4 underline" disabled={busy} onClick={()=>{setMode(!mode);form.clear();setStatus("");}}>{mode?"ورود به حساب موجود":"ساخت حساب جدید"}</button></>}
  <p role="status" className="mt-3">{status}</p>
  </div></>;
 }
 
-const addressFields = [["recipient","نام گیرنده",true],["phone","شماره موبایل",true],["alternate_phone","شماره جایگزین",false],["province","استان",true],["city","شهر",true],["district","منطقه",false],["neighborhood","محله",false],["postal_code","کد پستی ۱۰ رقمی",true],["street","خیابان",true],["alley","کوچه",false],["number","پلاک",true],["unit","واحد",false],["floor","طبقه",false],["address","نشانی تکمیلی",false],["landmark","نشانه",false],["delivery_notes","توضیحات تحویل",false]] as const;
+const addressFields = [
+ ["recipient","نام گیرنده",true,150],["phone","شماره موبایل",true,40],["alternate_phone","شماره جایگزین",false,40],
+ ["province","استان",true,80],["city","شهر",true,80],["district","منطقه",false,80],["neighborhood","محله",false,80],
+ ["postal_code","کد پستی ۱۰ رقمی",true,10],["street","خیابان",true,160],["alley","کوچه",false,120],
+ ["number","پلاک",true,20],["unit","واحد",false,20],["floor","طبقه",false,20],["address","نشانی تکمیلی",false,500],
+ ["landmark","نشانه",false,200],["delivery_notes","توضیحات تحویل",false,300],
+] as const;
+const addressRules:Rules=Object.fromEntries(addressFields.map(([name,,required,max])=>[name,{required,max}]));
+addressRules.phone={...addressRules.phone,test:value=>/^(?:0|\+98|0098)9[0-9]{9}$/.test(mobile(value)),invalid:"شماره موبایل ایران را وارد کنید."};
+addressRules.alternate_phone={...addressRules.alternate_phone,test:value=>/^(?:0|\+98)[0-9]{10}$/.test(mobile(value)),invalid:"شماره تماس ایران را وارد کنید."};
+addressRules.postal_code={...addressRules.postal_code,test:value=>/^\d{10}$/.test(digits(value)),invalid:"کد پستی باید ۱۰ رقم باشد."};
+
 export function AddressForm({existing,onSaved}:{existing?:Address;onSaved?:(value:Address)=>void}){
  const [save,mutation]=useStoreAddressSaveMutation();
  const [status,setStatus]=useState("");
- return <form className={card+" grid gap-3 sm:grid-cols-2"} onSubmit={async e=>{
-  e.preventDefault(); const form=e.currentTarget;
-  try{const details=Object.fromEntries(new FormData(form)) as Record<string,string>;
-   const result=await save({id:existing?.id,details}).unwrap();setStatus("آدرس ذخیره شد.");
-   if(!existing)form.reset();onSaved?.(result);
-  }catch(error){setStatus(errorText(error));}
+ const form=useValidatedForm();
+ return <form className={card+" grid gap-3 sm:grid-cols-2"} noValidate aria-busy={mutation.isLoading} onChange={form.onChange} onSubmit={event=>{
+  const element=event.currentTarget;
+  setStatus("");
+  void form.submit(event,addressRules,async details=>{
+   details.phone=mobile(details.phone);details.alternate_phone=mobile(details.alternate_phone);
+   details.postal_code=digits(details.postal_code);
+   const result=await save({id:existing?.id,details}).unwrap();
+   setStatus("آدرس ذخیره شد.");
+   if(!existing) element.reset();
+   onSaved?.(result);
+  },setStatus);
  }}>
  <h2 className="font-black sm:col-span-2">{existing?"ویرایش آدرس":"آدرس جدید"}</h2>
  <label>کشور<select name="country" className={control}><option value="IR">ایران</option></select></label>
- {addressFields.map(([name,title,required])=><label key={name}>{title}<input name={name} className={control} required={required} defaultValue={existing?.details[name]}/></label>)}
- <button className={primary} disabled={mutation.isLoading}>ذخیرهٔ آدرس</button><p role="status">{status}</p>
+ {addressFields.map(([name,title,required,max])=><FormInput key={name} label={title} name={name} error={form.errors[name]}
+  required={required} maxLength={max} defaultValue={existing?.details[name]}
+  inputMode={name.includes("phone")?"tel":name==="postal_code"?"numeric":undefined}
+  dir={name.includes("phone")||name==="postal_code"?"ltr":undefined}/>)}
+ <button className={primary} disabled={mutation.isLoading}>{mutation.isLoading?"در حال ذخیره…":"ذخیرهٔ آدرس"}</button>
+ <p role="status" className="text-sm sm:col-span-2">{status}</p>
  </form>;
 }
 export function Addresses(){
@@ -108,7 +161,7 @@ export function OrderDetail({id}:{id:string}){
  {order.data&&<div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_20rem]">
   <div className="grid gap-4"><section className={card}><h1 className="text-xl font-black">سفارش {label[order.data.state]??order.data.state}</h1><p className="break-all text-xs">{order.data.id}</p>
   <p>{Object.values(order.data.address).filter(Boolean).join("، ")}</p>
-  {order.data.payment&&<p className="break-all">شناسه پرداخت: {order.data.payment}</p>}</section>
+  {order.data.payment_reference&&<p>شماره پیگیری پرداخت: <bdi>{order.data.payment_reference}</bdi></p>}</section>
   {order.data.shipments.map(s=><section key={s.id} className={card}><h2 className="font-bold">{label[s.state]??s.state}</h2><p>{s.method}</p>
   {s.tracking&&<p>کد رهگیری: <bdi>{s.tracking}</bdi></p>}{s.shipping_details.estimated_delivery&&<p>تحویل تخمینی: {date(s.shipping_details.estimated_delivery)}</p>}
   <ul>{s.lines.map(l=><li key={l.id}>{l.product_title} × {l.quantity}</li>)}</ul></section>)}
@@ -116,7 +169,11 @@ export function OrderDetail({id}:{id:string}){
   <ol className="grid gap-4 border-s-2 border-green-600 ps-4">{tracking.data?.results.map((s,index)=><li key={s.created_at+index}><strong>{label[s.current]??s.current}</strong><p className="text-sm text-neutral-600">{date(s.created_at)} {s.tracking&&<bdi>{s.tracking}</bdi>}</p></li>)}</ol>
   <Pager page={page} previous={!!tracking.data?.previous} next={!!tracking.data?.next} set={setPage}/></State></section></div>
   <aside className={card+" h-fit"}><h2 className="mb-3 font-black">فاکتور</h2><State loading={invoice.isLoading} error={invoice.isError} retry={invoice.refetch}>{invoice.data&&<InvoiceView invoice={invoice.data}/>}</State>
-  {order.data.state==="RESERVED"&&methods.data?.WALLET==="ACTIVE"&&<button className={primary+" mt-4 w-full"} disabled={mutation.isLoading} onClick={async()=>{try{await pay(id).unwrap();void tracking.refetch();setStatus("پرداخت کیف پول ثبت شد.");}catch(e){setStatus(errorText(e));}}}>پرداخت از کیف پول</button>}
+  {order.data.state==="RESERVED"&&!order.data.payment&&methods.data?.WALLET==="ACTIVE"&&<button className={primary+" mt-4 w-full"} disabled={mutation.isLoading} onClick={async()=>{try{await pay(id).unwrap();void tracking.refetch();setStatus("پرداخت کیف پول ثبت شد.");}catch(e){setStatus(errorText(e));}}}>پرداخت از کیف پول</button>}
+  <ZibalButtons id={id} canStart={!mutation.isLoading&&order.data.state==="RESERVED"&&methods.data?.DIRECT_BANK_GATEWAY==="ACTIVE"
+   &&(!order.data.payment||order.data.payment_status==="PROCESSING")&&Date.parse(order.data.expires_at)>Date.now()}
+   processing={order.data.payment_status==="PROCESSING"} onVerified={()=>void tracking.refetch()}/>
+  {methods.isError&&<p role="alert">روش‌های پرداخت بارگیری نشد. <button className="underline" onClick={methods.refetch}>تلاش دوباره</button></p>}
   <p role="status">{status}</p></aside>
  </div>}</State></>;
 }

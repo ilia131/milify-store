@@ -4,14 +4,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ImageOff } from "lucide-react";
 
-export const card = "rounded-2xl border border-neutral-200 bg-white p-4";
-export const control = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-950";
-export const primary = "inline-flex min-h-10 items-center justify-center rounded-lg bg-[#b4f340] px-4 py-2 font-bold text-neutral-950 hover:bg-lime-300 disabled:opacity-50";
+export const card = "rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5";
+export const control = "w-full rounded-lg border border-neutral-300 bg-white min-h-11 px-3 py-2 text-sm text-neutral-950 transition-colors hover:border-neutral-500";
+export const primary = "inline-flex min-h-11 items-center justify-center rounded-lg bg-[#b4f340] px-4 py-2 font-bold text-neutral-950 transition-colors hover:bg-lime-300 active:bg-lime-400 disabled:opacity-50";
 export const money = (amount: string | number) => `${Number(amount).toLocaleString("fa-IR")} تومان`;
 export const date = (value: string) => new Date(value).toLocaleString("fa-IR");
 export const label: Record<string,string> = { RESERVED:"در انتظار پرداخت", PAID:"پرداخت‌شده", PROCESSING:"آماده‌سازی", PACKED:"بسته‌بندی‌شده",
   PACKING:"بسته‌بندی", READY_TO_SHIP:"آماده ارسال", SHIPPED:"تحویل به شرکت ارسال", IN_TRANSIT:"در مسیر", OUT_FOR_DELIVERY:"آماده تحویل",
-  DELIVERED:"تحویل شد", CANCELLED:"لغوشده", REFUNDED:"بازپرداخت‌شده", EXPIRED:"منقضی", DELIVERY_FAILED:"عدم تحویل",
+  DELIVERED:"تحویل شد", CANCELLED:"لغوشده", REFUNDED:"بازپرداخت‌شده", EXPIRED:"منقضی", FAILED:"پرداخت ناموفق", DELIVERY_FAILED:"عدم تحویل",
   RETURN_REQUESTED:"درخواست مرجوعی", RETURNED:"مرجوع‌شده" };
 export function pathFor(product:{slug:string;id:number}) { return `/product/${product.slug}-${product.id}/`; }
 export function Picture({src,alt}:{src?:string|null;alt:string}) {
@@ -35,10 +35,15 @@ export function SignIn({base}:{base:string}) {
 }
 export function errorText(error:unknown):string {
   const data = (error as {data?:unknown})?.data;
-  if (typeof data === "string" && !data.includes("<")) return data;
+  if (typeof data === "string" && /[\u0600-\u06ff]/.test(data) && !data.includes("<")) return data;
   if (data && typeof data === "object") {
     const messages = Object.values(data).flatMap(value=>typeof value==="string"?[value]:Array.isArray(value)?value.filter(x=>typeof x==="string"):[]);
-    if(messages.length) return messages.join(" · ");
+    const localized=messages.filter(message=>/[\u0600-\u06ff]/.test(message));
+    if(localized.length) return localized.join(" · ");
+    if(messages.some(message=>/insufficient wallet/i.test(message))) return "موجودی کیف پول برای این سفارش کافی نیست.";
+    if(messages.some(message=>/insufficient|unavailable|availability/i.test(message))) return "موجودی یا شرایط خرید کالا تغییر کرده است. سبد را بررسی کنید.";
+    if(messages.some(message=>/no active account/i.test(message))) return "ایمیل یا رمز عبور درست نیست.";
+    if(messages.some(message=>/reservation is not payable/i.test(message))) return "مهلت پرداخت سفارش پایان یافته است.";
   }
   return "عملیات انجام نشد. دوباره تلاش کنید.";
 }

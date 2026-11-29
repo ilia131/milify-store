@@ -3,7 +3,7 @@ import { apiOrigin } from "@/lib/backend";
 export const runtime="nodejs";
 
 const read=/^(?:artist-merchandise(?:\/[0-9]+)?|merchandise-categories(?:\/[A-Za-z0-9_-]+)?|artist-stores(?:\/[0-9]+)?|cart(?:\/checkout-items)?|customer-addresses(?:\/[0-9]+)?|orders(?:\/history|\/[0-9a-f-]{36}(?:\/(?:invoice|tracking))?)?|wallet(?:\/transactions)?|merchandise-payments\/providers|permissions\/profile|artists\/[0-9a-f-]{36}\/(?:followers|is-following))\/$/;
-const write=/^(?:users|jwt\/create|jwt\/refresh|logout|cart(?:\/quote|\/[0-9]+)?|customer-addresses(?:\/[0-9]+(?:\/set-default)?)?|orders(?:\/[0-9a-f-]{36}\/(?:pay|cancel))?|permissions\/change-password|artists\/[0-9a-f-]{36}\/follow)\/$/;
+const write=/^(?:users|jwt\/create|jwt\/refresh|logout|cart(?:\/quote|\/[0-9]+)?|customer-addresses(?:\/[0-9]+(?:\/set-default)?)?|orders(?:\/[0-9a-f-]{36}\/(?:pay|cancel|verify-payment))?|permissions\/(?:change-password|profile)|artists\/[0-9a-f-]{36}\/follow)\/$/;
 
 async function relay(request:NextRequest,{params}:{params:Promise<{path:string[]}>}) {
   const {path:segments}=await params;
@@ -22,7 +22,7 @@ async function relay(request:NextRequest,{params}:{params:Promise<{path:string[]
   try {
     const body=path==="jwt/refresh/"||path==="logout/"?JSON.stringify({refresh}):isRead?undefined:await request.text();
     const result=await fetch(apiOrigin()+"/api/"+path+request.nextUrl.search,{method:request.method,headers,body:body||undefined,
-      cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
+      cache:"no-store",redirect:"error",signal:AbortSignal.timeout(18000)});
     if(tokenRequest && result.ok) {
       const data=await result.json();
       if(typeof data.access!=="string"||typeof data.refresh!=="string")

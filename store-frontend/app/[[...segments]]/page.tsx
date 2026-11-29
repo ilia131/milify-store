@@ -1,3 +1,4 @@
+import {PaymentResult} from "@/features/store/payment";
 import type { Metadata } from "next";
 import { notFound,redirect } from "next/navigation";
 import Link from "next/link";
@@ -7,7 +8,7 @@ import {Account,Addresses,OrderDetail,Orders,Protected,Transactions} from "@/fea
 import {ArtistStore,Catalog,ProductDetail} from "@/features/store/catalog";
 import {Cart} from "@/features/store/checkout";
 
-type Props={params:Promise<{segments?:string[]}>;searchParams:Promise<{q?:string|string[]}>};
+type Props={params:Promise<{segments?:string[]}>;searchParams:Promise<{q?:string|string[];order?:string|string[]}>};
 type Seo={title:string;description:string;canonical:string;image:string|null;indexable:boolean;keywords:string;og_title:string;og_description:string;og_image:string|null;twitter_title:string;twitter_description:string;twitter_image:string|null};
 const productId=(slug:string)=>slug.match(/-(\d+)$/)?.[1]??"";
 const numeric=(value:string)=>/^\d+$/.test(value);
@@ -15,7 +16,7 @@ const numeric=(value:string)=>/^\d+$/.test(value);
 export async function generateMetadata({params}:Props):Promise<Metadata>{
  const [kind,key]= (await params).segments??[];
  if (!kind) return {alternates:{canonical:"/"}};
- if (["account","checkout","cart","search"].includes(kind))return {robots:{index:false,follow:false}};
+ if (["account","checkout","cart","search","payment"].includes(kind))return {robots:{index:false,follow:false}};
  const id=kind==="product"?productId(key??""):key;
  if(!id||!["product","category","artist"].includes(kind))return {};
  const seo=await publicApi<Seo>(`seo/store/${kind}/${encodeURIComponent(id)}/`);
@@ -66,6 +67,11 @@ export default async function PageView({params,searchParams}:Props){
  }
  if(parts.length===1&&section==="cart")return <Protected><Cart/></Protected>;
  if(parts.length===1&&section==="checkout")return <Protected><Cart checkout/></Protected>;
+ if(section==="payment"&&key==="result"&&parts.length===2){
+  const order=(await searchParams).order;
+  return typeof order==="string"&&/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(order)
+   ? <Protected><PaymentResult id={order}/></Protected> : <PaymentResult/>;
+ }
  if(section==="account"){
   if(parts.length===1)return <Account/>;
   if(parts.length===2&&key==="addresses")return <Protected><Addresses/></Protected>;

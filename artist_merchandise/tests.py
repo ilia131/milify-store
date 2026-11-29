@@ -3,6 +3,7 @@ from datetime import timedelta
 from io import BytesIO
 from threading import Barrier
 from uuid import uuid4
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -11,15 +12,16 @@ from django.db import close_old_connections
 from django.test import TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.utils import timezone
 from PIL import Image
+from requests import Timeout
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from artists.models import Artist
 from live_events.models import FinanceAudit
-from subscriptions.models import PlatformRevenue, Wallet, WalletTransaction
+from subscriptions.models import Payment, PlatformRevenue, Wallet, WalletTransaction
 
 from .models import Category, CommissionPolicy, Order, Product, RevenueEntry, Store, Variant, VariantChange
-from .services import checkout, shipment_transition
+from .services import available, checkout, shipment_transition
 
 ADDRESS = dict(recipient="Test Buyer", phone="09121234567", province="Tehran", city="Tehran",
                address="Private street 1", postal_code="1234567890")
@@ -94,14 +96,95 @@ class MarketplaceTests(TransactionTestCase):
             checkout(self.other, uuid4(), [{"variant": self.variant.pk, "quantity": 1}], ADDRESS)
         for _ in range(2):
             response = self.client.post(order+"pay/", {"method": "DIRECT_BANK_GATEWAY"})
-            self.assertEqual(response.status_code, 202)
-            self.assertEqual(response.data["status"], "PENDING")
+            self.assertEqual(response.status_code, 503)
             self.assertEqual(self.client.post("/api/merchandise-payments/callback/", {"status": "SUCCESS"}).status_code, 503)
         self.assertFalse(RevenueEntry.objects.exists())
         self.assertFalse(WalletTransaction.objects.exists())
         Order.objects.update(expires_at=timezone.now()-timedelta(seconds=1))
         self.assertEqual(self.client.get(order).data["state"], "EXPIRED")
         self.make_order()
+
+    @override_settings(ZIBAL_MERCHANT="test-only-configuration")
+    @patch("artist_merchandise.zibal.requests.post")
+    def test_zibal_success_is_verified_and_finalized_once(self, post):
+        path = self.make_order()
+        order = Order.objects.get()
+        post.return_value = Mock(status_code=200)
+        post.return_value.json.return_value = {"result": 100, "trackId": 45678901}
+        for _ in range(2):
+            result = self.client.post(path + "pay/", {"method": "DIRECT_BANK_GATEWAY", "amount": 1})
+            self.assertEqual(result.status_code, 202, result.data)
+            self.assertEqual(result.data["checkout"], "https://gateway.zibal.ir/start/45678901")
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(post.call_args.kwargs["json"]["amount"], 1200)
+        self.assertEqual(post.call_args.kwargs["json"]["orderId"], str(order.pk))
+        self.assertFalse(post.call_args.kwargs["allow_redirects"])
+        self.assertEqual(Payment.objects.filter(purpose="MERCH_ZIBAL", status="PENDING").count(), 1)
+        self.assertEqual(self.client.get(path).data["payment_status"], "PROCESSING")
+        self.assertEqual(self.client.post(path + "cancel/").status_code, 400)
+        self.assertEqual(self.client.post(path + "pay/", {"method": "WALLET"}).status_code, 400)
+
+        Order.objects.update(expires_at=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(available(self.variant, timezone.now()), 0)
+        post.return_value.json.return_value = {
+            "result": 100, "status": 1, "amount": 1200, "refNumber": 987654,
+            "orderId": str(order.pk), "trackId": 45678901,
+        }
+        callback = "/api/payments/zibal/callback/?trackId=45678901&success=0"
+        self.client.force_authenticate(None)
+        for _ in range(2):
+            response = self.client.get(callback)
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args.kwargs["json"]["trackId"], 45678901)
+        order.refresh_from_db()
+        self.variant.refresh_from_db()
+        self.assertEqual((order.state, order.payment.ref_id, self.variant.stock), ("PAID", "987654", 0))
+        self.assertEqual(RevenueEntry.objects.get().platform_share, 20)
+        self.assertFalse(WalletTransaction.objects.exists())
+
+    @override_settings(ZIBAL_MERCHANT="test-only-configuration")
+    @patch("artist_merchandise.zibal.requests.post")
+    def test_zibal_rejects_mismatches_and_other_users(self, post):
+        path = self.make_order()
+        order = Order.objects.get()
+        post.return_value = Mock(status_code=200)
+        post.return_value.json.return_value = {"result": 100, "trackId": 45678902}
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.post(path + "pay/", {"method": "DIRECT_BANK_GATEWAY"}).status_code, 404)
+        self.assertEqual(self.client.post(path + "verify-payment/").status_code, 404)
+        post.assert_not_called()
+        self.client.force_authenticate(self.buyer)
+        self.assertEqual(self.client.post(path + "pay/", {"method": "DIRECT_BANK_GATEWAY"}).status_code, 202)
+        response = {"result": 100, "status": 1, "amount": 1200, "refNumber": 876543,
+                    "orderId": str(order.pk), "trackId": 45678902}
+        for wrong in ({"amount": 120}, {"orderId": str(uuid4())}, {"trackId": 999}, {"result": 104},
+                      {"refNumber": None}, {"result": 201, "amount": None}):
+            post.return_value.json.return_value = {**response, **wrong}
+            self.assertEqual(self.client.post(path + "verify-payment/").status_code, 503)
+            self.assertFalse(RevenueEntry.objects.exists())
+        post.return_value.json.return_value = {"result": 202, "status": 3}
+        self.assertEqual(self.client.post(path + "verify-payment/").data["payment_status"], "CANCELLED")
+        self.assertEqual(available(self.variant, timezone.now()), 1)
+
+    @override_settings(ZIBAL_MERCHANT="test-only-configuration")
+    @patch("artist_merchandise.zibal.requests.post")
+    def test_zibal_timeout_does_not_create_or_complete_payment(self, post):
+        path = self.make_order()
+        post.side_effect = Timeout
+        self.assertEqual(self.client.post(path + "pay/", {"method": "DIRECT_BANK_GATEWAY"}).status_code, 503)
+        self.assertFalse(Payment.objects.exists())
+        post.side_effect = None
+        post.return_value = Mock(status_code=200)
+        post.return_value.json.return_value = {"result": 100, "trackId": 45678903}
+        self.assertEqual(self.client.post(path + "pay/", {"method": "DIRECT_BANK_GATEWAY"}).status_code, 202)
+        post.side_effect = Timeout
+        self.assertEqual(self.client.post(path + "verify-payment/").status_code, 503)
+        self.assertEqual(self.client.get(path).data["payment_status"], "PROCESSING")
+        self.assertFalse(RevenueEntry.objects.exists())
+        post.side_effect = None
+        post.return_value.json.return_value = {"result": 202, "status": 5}
+        self.assertEqual(self.client.post(path + "verify-payment/").data["payment_status"], "FAILED")
 
     def test_wallet_multi_artist_snapshot_and_full_refund(self):
         other_store = Store.objects.create(artist=Artist.objects.create(user=self.other, artistname="Other"), name="Other")

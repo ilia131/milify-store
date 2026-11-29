@@ -4,15 +4,16 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, serializers, viewsets
-from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 
 from live_events.services import audit
 
-from . import addresses, returns, services
+from . import addresses, returns, services, zibal
 from .models import CartItem, Category, CustomerAddress, Order, OrderLine, Product, ProductImage, RevenueEntry, ReturnRequest, Shipment, Store, Variant
 from .serializers import (
     CategorySerializer, CheckoutInput, CustomerAddressSerializer, HistorySerializer, ImageSerializer, ItemInput, OrderSerializer, PrivateVariantSerializer,
@@ -61,14 +62,24 @@ class CatalogViewSet(viewsets.ReadOnlyModelViewSet):
             artist = serializers.IntegerField(min_value=1).run_validation(self.request.query_params["artist"])
             qs = qs.filter(store__artist_id=artist)
         qs = qs.annotate(lowest_price=Min("variants__selling_price", filter=Q(variants__active=True)))
-        for param, lookup in (("min_price", "gte"), ("max_price", "lte")):
-            if self.request.query_params.get(param):
-                price = serializers.DecimalField(max_digits=10, decimal_places=0, min_value=0).run_validation(self.request.query_params[param])
-                qs = qs.filter(**{f"lowest_price__{lookup}": price})
+        bounds = {}
+        for name in ("min_price", "max_price"):
+            value = self.request.query_params.get(name)
+            if value:
+                field = serializers.DecimalField(max_digits=10, decimal_places=0, min_value=0)
+                try:
+                    bounds[name] = field.run_validation(value)
+                except serializers.ValidationError as exc:
+                    raise serializers.ValidationError({name: "قیمت باید عدد صحیح نامنفی و حداکثر ده‌رقمی باشد."}) from exc
+        if "min_price" in bounds and "max_price" in bounds and bounds["min_price"] > bounds["max_price"]:
+            raise serializers.ValidationError({"max_price": "حداکثر قیمت باید از حداقل کمتر نباشد."})
+        for name, lookup in (("min_price", "gte"), ("max_price", "lte")):
+            if name in bounds:
+                qs = qs.filter(**{f"lowest_price__{lookup}": bounds[name]})
         if self.request.query_params.get("in_stock") == "true":
             held = OrderLine.objects.filter(
+                services.held_reservations(timezone.now()),
                 variant_id=OuterRef("pk"), shipment__order__state="RESERVED",
-                shipment__order__expires_at__gt=timezone.now(),
             ).values("variant_id").annotate(total=Sum("quantity")).values("total")
             sellable = Variant.objects.filter(product_id=OuterRef("pk"), active=True).annotate(
                 held=Coalesce(Subquery(held), 0),
@@ -221,6 +232,12 @@ class QuoteInput(serializers.Serializer):
 class CartViewSet(BaseViewSet):
     def list(self, request):
         rows = CartItem.objects.filter(user=request.user).select_related("variant__product__store__artist").prefetch_related("variant__product__images").order_by("pk")
+        def availability(variant):
+            product = variant.product
+            if not (variant.active and product.active and product.state == "APPROVED" and product.store.active):
+                return 0
+            return max(0, min(variant.purchase_limit, services.available(variant, timezone.now())))
+
         data = [{
             "variant": row.variant_id, "quantity": row.quantity,
             "product": row.variant.product_id, "title": row.variant.product.title,
@@ -228,7 +245,7 @@ class CartViewSet(BaseViewSet):
             "image": next((request.build_absolute_uri(photo.image.url) for photo in row.variant.product.images.all()), None),
             "sku": row.variant.sku, "attributes": row.variant.attributes, "selling_price": str(row.variant.selling_price),
             "shipping_per_store": row.variant.product.store.shipping_price,
-            "available": max(0, min(row.variant.purchase_limit, services.available(row.variant, timezone.now()))),
+            "available": availability(row.variant),
         } for row in self.paginate_queryset(rows)]
         return self.get_paginated_response(data)
 
@@ -267,7 +284,7 @@ class OrdersViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, BaseViewSe
     serializer_class = OrderSerializer
 
     def get_queryset(self):
-        return Order.objects.filter(user=self.request.user).prefetch_related("shipments__lines").order_by("-created_at", "pk")
+        return Order.objects.filter(user=self.request.user).select_related("payment").prefetch_related("shipments__lines").order_by("-created_at", "pk")
 
     def create(self, request):
         data = checked(CheckoutInput, request)
@@ -298,8 +315,16 @@ class OrdersViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, BaseViewSe
         method = checked(PayInput, request)["method"]
         if method == "WALLET":
             return Response(self.get_serializer(services.pay_wallet(request.user, pk)).data)
+        if method == zibal.METHOD:
+            payment = zibal.start(request.user, pk)
+            return Response({"status": payment.status, "checkout": zibal.checkout_url(payment)}, status=202)
         payment = services.prepare_external(request.user, pk, method)
         return Response({"payment_id": payment.pk, "status": payment.status, "checkout": None}, status=202)
+
+    @action(detail=True, methods=["post"], url_path="verify-payment")
+    def verify_payment(self, request, pk=None):
+        self.get_object()
+        return Response(self.get_serializer(zibal.verify(pk, user=request.user)).data)
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
@@ -463,7 +488,29 @@ def callback(request):
     return Response({"code": "provider_deferred"}, status=503)
 
 
+class ZibalCallbackThrottle(AnonRateThrottle):
+    rate = "120/minute"
+    scope = "merch_zibal_callback"
+
+
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([ZibalCallbackThrottle])
+def zibal_callback(request):
+    authority = request.query_params.get("trackId", "")
+    # Known local orders can be displayed as processing even if Verify is unavailable.
+    try:
+        order_id = zibal.check_callback(authority)
+    except zibal.GatewayUnavailable:
+        order_id = Order.objects.filter(payment__purpose=zibal.PURPOSE, payment__authority=authority).values_list("pk", flat=True).first()
+    return Response({"order": str(order_id)} if order_id else {"order": None}, status=200 if order_id else 404)
+
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def providers(request):
-    return Response({"WALLET": "ACTIVE", **dict.fromkeys(services.PROVIDERS, "DEFERRED")})
+    methods = {"WALLET": "ACTIVE", **dict.fromkeys(services.PROVIDERS, "DEFERRED")}
+    if zibal.enabled():
+        methods[zibal.METHOD] = "ACTIVE"
+    return Response(methods)

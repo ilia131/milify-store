@@ -14,5 +14,6 @@ for route, view in [
 urlpatterns = [
     *router.urls,
     path("merchandise-payments/callback/", views.callback),
+    path("payments/zibal/callback/", views.zibal_callback, name="merchandise-zibal-callback"),
     path("merchandise-payments/providers/", views.providers),
 ]

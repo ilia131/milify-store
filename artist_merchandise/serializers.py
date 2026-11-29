@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from decimal import Decimal, ROUND_DOWN
 
 from django.utils import timezone
@@ -107,6 +108,10 @@ class AddressInput(serializers.Serializer):
     postal_code = serializers.RegexField(r"^[0-9]{10}$")
 
 
+def ascii_digits(value):
+    return "".join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in value)
+
+
 class DetailedAddressInput(serializers.Serializer):
     recipient = serializers.CharField(max_length=150)
     phone = serializers.CharField(max_length=40)
@@ -116,7 +121,7 @@ class DetailedAddressInput(serializers.Serializer):
     city = serializers.CharField(max_length=80)
     district = serializers.CharField(max_length=80, required=False, allow_blank=True)
     neighborhood = serializers.CharField(max_length=80, required=False, allow_blank=True)
-    postal_code = serializers.RegexField(r"^[0-9]{10}$")
+    postal_code = serializers.CharField(max_length=10)
     street = serializers.CharField(max_length=160)
     alley = serializers.CharField(max_length=120, required=False, allow_blank=True)
     number = serializers.CharField(max_length=20)
@@ -134,11 +139,18 @@ class DetailedAddressInput(serializers.Serializer):
                 raise ValueError()
             return number
         except ValueError as exc:
-            raise serializers.ValidationError("Enter a valid Iranian mobile number.") from exc
+            raise serializers.ValidationError("شماره موبایل ایران را وارد کنید.") from exc
+
+    def validate_postal_code(self, value):
+        normalized = ascii_digits(value)
+        if not re.fullmatch(r"[0-9]{10}", normalized):
+            raise serializers.ValidationError("کد پستی باید ۱۰ رقم باشد.")
+        return normalized
 
     def validate_alternate_phone(self, value):
+        value = re.sub(r"[ ()-]", "", ascii_digits(value))
         if value and not re.fullmatch(r"(?:0|\+98)[0-9]{10}", value):
-            raise serializers.ValidationError("Enter a valid Iranian contact number.")
+            raise serializers.ValidationError("شماره تماس ایران را وارد کنید.")
         return value
 
 
@@ -208,15 +220,38 @@ class ShipmentSerializer(serializers.ModelSerializer):
 class OrderSerializer(serializers.ModelSerializer):
     shipments = ShipmentSerializer(many=True, read_only=True)
 
+    payment_status = serializers.SerializerMethodField()
+    payment_reference = serializers.SerializerMethodField()
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        if instance.state == "RESERVED" and instance.expires_at <= timezone.now():
+        if (instance.state == "RESERVED" and instance.expires_at <= timezone.now()
+                and data["payment_status"] != "PROCESSING"):
             data["state"] = "EXPIRED"
         return data
 
+    def get_payment_status(self, instance):
+        if instance.payment_id:
+            payment = instance.payment
+            if payment.status == "SUCCESS":
+                return "PAID"
+            if payment.purpose == "MERCH_ZIBAL" and payment.status == "PENDING":
+                return "PROCESSING"
+            if payment.status != "PENDING":
+                return payment.status
+        if instance.state in ("CANCELLED", "FAILED"):
+            return instance.state
+        return "EXPIRED" if instance.expires_at <= timezone.now() else "PENDING"
+
+    def get_payment_reference(self, instance):
+        if instance.payment_id and instance.payment.purpose == "MERCH_ZIBAL" and instance.payment.status == "SUCCESS":
+            return instance.payment.ref_id
+        return None
+
     class Meta:
         model = Order
-        fields = ["id", "address", "total", "invoice", "state", "created_at", "expires_at", "payment", "shipments"]
+        fields = ["id", "address", "total", "invoice", "state", "created_at", "expires_at",
+                  "payment", "payment_status", "payment_reference", "shipments"]
 
 
 class RevenueSerializer(serializers.ModelSerializer):

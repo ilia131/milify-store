@@ -19,9 +19,9 @@ export function Header(){
  return <header className="border-b border-neutral-200 bg-white">
   <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-3 px-4 py-4 md:grid-cols-[auto_1fr_auto] md:px-8">
    <Link href="/" className="flex items-center gap-2 font-black"><Image src="/Icons/milify-192.png" width={36} height={36} alt=""/> میلی‌فای استور</Link>
-   <form role="search" className="order-3 col-span-2 flex gap-2 md:order-none md:col-span-1 relative" onKeyDown={e=>{if(e.key==="Escape")setSuggest(false);}} onSubmit={e=>{e.preventDefault();setSuggest(false);router.push("/search/?q="+encodeURIComponent(q.trim()));}}>
-    <input aria-label="جست‌وجو در فروشگاه" className={control} value={q} onFocus={()=>setSuggest(true)} onChange={e=>{setQ(e.target.value);setSuggest(true);}} placeholder="جست‌وجوی محصول، دسته یا هنرمند"/>
-    <button aria-label="جست‌وجو" className="rounded-lg bg-neutral-950 px-3 text-white"><Search size={18}/></button>
+   <form role="search" className="order-3 col-span-2 flex gap-2 md:order-none md:col-span-1 relative" onKeyDown={e=>{if(e.key==="Escape")setSuggest(false);}} onSubmit={e=>{e.preventDefault();setSuggest(false);if(q.trim())router.push("/search/?q="+encodeURIComponent(q.trim()));}}>
+    <input aria-label="جست‌وجو در فروشگاه" className={control} value={q} onFocus={()=>setSuggest(true)} onChange={e=>{setQ(e.target.value);setSuggest(true);}} maxLength={100} placeholder="جست‌وجوی محصول، دسته یا هنرمند"/>
+    <button disabled={!q.trim()} aria-label="جست‌وجو" className="rounded-lg bg-neutral-950 px-3 text-white"><Search size={18}/></button>
     {suggest&&debounced.length>=2&&<div className="absolute inset-x-0 top-full z-10 mt-2 rounded-lg border bg-white p-3 shadow-lg">
       <button type="button" onClick={()=>setSuggest(false)} className="mb-2 text-xs underline">بستن پیشنهادها</button>
       {results.currentData?.results.slice(0,4).map(p=><Link key={p.id} className="block break-words py-1 text-sm"
@@ -80,7 +80,6 @@ export function Footer() {
     src="https://trustseal.enamad.ir/logo.aspx?id=8966597&Code=E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
     alt="نماد اعتماد الکترونیکی میلی‌فای استور"
     style={{ cursor: "pointer" }}
-    code="E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
   />
 </a>
 

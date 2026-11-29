@@ -1,3 +1,5 @@
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .models import UserListener
@@ -76,6 +78,7 @@ class ChangePasswordSerializer(serializers.Serializer):
         write_only=True,
         required=True,
         min_length=8,
+        max_length=128,
         trim_whitespace=False,
     )
 
@@ -84,6 +87,13 @@ class ChangePasswordSerializer(serializers.Serializer):
         required=True,
         trim_whitespace=False,
     )
+
+    def validate_new_password(self, value):
+        try:
+            validate_password(value, self.context["request"].user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError("یک رمز متفاوت و قوی‌تر انتخاب کنید.") from exc
+        return value
 
     def validate_current_password(self, value):
         user = self.context["request"].user

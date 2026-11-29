@@ -7,7 +7,7 @@ from artists.models import Artist
 
 class CustomUserCreateSerializer(UserCreateSerializer):
 
-    re_password = serializers.CharField(write_only=True)
+    re_password = serializers.CharField(write_only=True, max_length=128, trim_whitespace=False)
 
     favorite_artists = serializers.SlugRelatedField(
         many=True,
@@ -36,7 +36,8 @@ class CustomUserCreateSerializer(UserCreateSerializer):
         return email
 
     def validate(self, attrs):
-        
+        if len(attrs["password"]) > 128:
+            raise serializers.ValidationError({"password": "رمز عبور حداکثر ۱۲۸ نویسه باشد."})
         if attrs["password"] != attrs["re_password"]:
             raise serializers.ValidationError(
                 {"password": "Passwords do not match"}

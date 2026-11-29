@@ -243,6 +243,14 @@ class Payment(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["user", "purpose", "request_key"], name="unique_payment_request"),
+            models.UniqueConstraint(
+                fields=["authority"], condition=models.Q(purpose="MERCH_ZIBAL") & ~models.Q(authority=""),
+                name="unique_merch_zibal_authority",
+            ),
+            models.UniqueConstraint(
+                fields=["ref_id"], condition=models.Q(purpose="MERCH_ZIBAL") & ~models.Q(ref_id=""),
+                name="unique_merch_zibal_reference",
+            ),
         ]
 
     STATUS_CHOICES = [

@@ -6,7 +6,7 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -35,10 +35,16 @@ def record_variant(user, variant, before, *, reset_approval=True):
         Product.objects.filter(pk=variant.product_id).update(state="DRAFT")
 
 
+def held_reservations(now):
+    return Q(shipment__order__expires_at__gt=now) | (
+        Q(shipment__order__payment__purpose="MERCH_ZIBAL", shipment__order__payment__status="PENDING")
+        & ~Q(shipment__order__payment__authority="")
+    )
+
+
 def available(variant, now):
     reserved = OrderLine.objects.filter(
-        variant=variant, shipment__order__state="RESERVED",
-        shipment__order__expires_at__gt=now,
+        held_reservations(now), variant=variant, shipment__order__state="RESERVED",
     ).aggregate(quantity=Sum("quantity"))["quantity"] or 0
     return variant.stock - reserved
 
@@ -164,6 +170,13 @@ def record_revenue(**fields):
     )
 
 
+def lock_order_stock(order):
+    lines = list(OrderLine.objects.filter(shipment__order=order).select_related("shipment").order_by("pk"))
+    variants = {variant.pk: variant for variant in Variant.objects.select_for_update()
+                .filter(pk__in=[line.variant_id for line in lines]).order_by("pk")}
+    return lines, variants
+
+
 @transaction.atomic
 def pay_wallet(user, pk):
     order = locked_order(user, pk)
@@ -172,20 +185,22 @@ def pay_wallet(user, pk):
     ensure_payable(order)
     if order.payment_id:
         raise ValidationError("Order has an external payment intent.")
-    lines = list(OrderLine.objects.filter(shipment__order=order).select_related("shipment").order_by("pk"))
-    variants = {v.pk: v for v in Variant.objects.select_for_update()
-                .filter(pk__in=[line.variant_id for line in lines]).order_by("pk")}
+    lines, variants = lock_order_stock(order)
     ensure_payable(order)
     wallet, _ = Wallet.objects.select_for_update().get_or_create(user=user)
     if wallet.balance < order.total:
         raise ValidationError("Insufficient Wallet balance.")
     ensure_payable(order)
-    percent = order.platform_percent
-    if percent is None:
-        percent = commission_percent(timezone.now())
     order.payment = Payment.objects.create(user=user, amount=order.total, purpose="MERCH_WALLET",
                                            status="SUCCESS", paid_at=timezone.now())
     wallet_entry(wallet, order, -order.total, "MERCH_PURCHASE")
+    return finalize_paid_order(order, lines, variants, "merch_wallet_purchase")
+
+
+def finalize_paid_order(order, lines, variants, audit_action):
+    percent = order.platform_percent
+    if percent is None:
+        percent = commission_percent(timezone.now())
     processed = defaultdict(Decimal)
     for line in lines:
         variant = variants[line.variant_id]
@@ -206,8 +221,8 @@ def pay_wallet(user, pk):
     order.state = "PAID"
     order.save(update_fields=["payment", "state"])
     order.shipments.update(state="PAID")
-    history(order, user, "RESERVED", "PAID")
-    audit(user, "merch_wallet_purchase", order)
+    history(order, order.user, "RESERVED", "PAID")
+    audit(order.user, audit_action, order)
     return order
 
 
@@ -233,6 +248,8 @@ def cancel(user, pk):
         return order
     if order.state != "RESERVED":
         raise ValidationError("Only an unpaid order may be cancelled.")
+    if order.payment_id and order.payment.purpose == "MERCH_ZIBAL" and order.payment.status == "PENDING":
+        raise ValidationError("ابتدا وضعیت پرداخت زیبال را بررسی کنید.")
     order.state = "CANCELLED"
     order.save(update_fields=["state"])
     order.shipments.update(state="CANCELLED")
