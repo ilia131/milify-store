@@ -1,8 +1,9 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useEffectEvent,useImperativeHandle,useRef,useState} from "react";
 
-type Props={origin?:string; id:string; streamKey:string; active:boolean};
-export function BrowserCamera({origin,id,streamKey,active}:Props){
+export type CameraControls = { capture: () => Promise<void>; close: () => void };
+type Props={origin?:string; id:string; streamKey:string; active:boolean; autoPublish:boolean; controls:React.Ref<CameraControls>};
+export function BrowserCamera({origin,id,streamKey,active,autoPublish,controls}:Props){
   const video=useRef<HTMLVideoElement>(null);
   const [media,setMedia]=useState<MediaStream>();
   const [facing,select]=useState("user");
@@ -20,17 +21,36 @@ export function BrowserCamera({origin,id,streamKey,active}:Props){
   useEffect(()=>()=>{publishing.current?.abort()},[active,id]);
 
   async function capture(){
+    if(media?.getTracks().every(track=>track.readyState==="live"))return;
+    if(!window.isSecureContext)throw Error("برای استفاده از دوربین، صفحه را با HTTPS باز کنید.");
+    if(!navigator.mediaDevices?.getUserMedia)throw Error("مرورگر از دریافت دوربین و میکروفون پشتیبانی نمی‌کند.");
+    captureRequest.current?.abort();
     const request=new AbortController();
     captureRequest.current=request;
     lock(true);
     report("");
     try{
-      if(!navigator.mediaDevices)throw Error();
       const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:true});
-      if(request.signal.aborted){stream.getTracks().forEach(track=>track.stop());return;}
+      if(request.signal.aborted){stream.getTracks().forEach(track=>track.stop());throw new DOMException("لغو شد", "AbortError");}
+      for(const track of stream.getTracks()) track.addEventListener("ended",()=>{
+        stream.getTracks().forEach(item=>item.stop());
+        publishing.current?.abort();
+        setMedia(undefined);
+        report("دوربین یا میکروفون قطع شد.");
+      });
       setMedia(stream);
       mute(false);
-    }catch{report("دسترسی به دوربین یا میکروفون ممکن نشد. مجوزهای مرورگر را بررسی کنید.");}
+    }catch(error){
+      if(request.signal.aborted)throw new DOMException("درخواست دوربین لغو شد.", "AbortError");
+      const messages:Record<string,string>={
+        NotAllowedError:"مجوز دوربین یا میکروفون داده نشد.",
+        NotFoundError:"دوربین یا میکروفون در دسترس نیست.",
+        NotReadableError:"دوربین یا میکروفون در حال استفاده است یا باز نمی‌شود.",
+        OverconstrainedError:"دوربین انتخاب‌شده در دسترس نیست.",
+        AbortError:"درخواست دوربین لغو شد.",
+      };
+      throw Error(messages[(error as Error).name]??"دریافت تصویر و صدا ممکن نشد.");
+    }
     finally{if(!request.signal.aborted)lock(false);}
   }
 
@@ -82,6 +102,21 @@ export function BrowserCamera({origin,id,streamKey,active}:Props){
     finally{lock(false);}
   }
 
+  const beginPublishing=useEffectEvent(publish);
+  useEffect(()=>{
+    if(!autoPublish||!active||!media||!origin||!streamKey)return;
+    const timer=setTimeout(()=>void beginPublishing(),0);
+    return ()=>clearTimeout(timer);
+  },[active,autoPublish,id,media,origin,streamKey]);
+
+  function close(){
+    captureRequest.current?.abort();
+    publishing.current?.abort();
+    setMedia(undefined);
+    lock(false);
+  }
+  useImperativeHandle(controls,()=>({capture,close}));
+
   return <section className="panel">
     <h3>دوربین مرورگر</h3>
     <video ref={video} className="aspect-video w-full bg-black" autoPlay muted playsInline aria-label="پیش‌نمایش دوربین"/>
@@ -89,10 +124,10 @@ export function BrowserCamera({origin,id,streamKey,active}:Props){
       <select aria-label="انتخاب دوربین" value={facing} disabled={!!media||busy} onChange={event=>select(event.target.value)}>
         <option value="user">دوربین جلو</option><option value="environment">دوربین عقب</option>
       </select>
-      <button disabled={busy||!!media} onClick={capture}>باز کردن دوربین و میکروفون</button>
+      {busy&&!media&&<button type="button" onClick={close}>لغو درخواست دوربین</button>}
       {media&&<><button onClick={()=>{media.getAudioTracks().forEach(track=>{track.enabled=muted;});mute(!muted);}}>{muted?"وصل میکروفون":"قطع میکروفون"}</button>
-      <button onClick={()=>{publishing.current?.abort();connect(false);setMedia(undefined);}}>بستن دوربین</button></>}
-      {origin&&<button disabled={!active||!media||busy||connected} onClick={publish}>ارسال تصویر به سرور</button>}
+      <button onClick={close}>بستن دوربین</button></>}
+
     </div>
     {!origin&&<p>پیش‌نمایش محلی فعال است. ارسال دوربین به تنظیم WHIP نیاز دارد.</p>}
     <p role="status">{connected?"اتصال دوربین برقرار است":note}</p>

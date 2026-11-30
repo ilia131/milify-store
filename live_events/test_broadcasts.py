@@ -113,3 +113,48 @@ class BroadcastTests(TestCase):
             await viewer.disconnect()
 
         async_to_sync(exercise)()
+
+    def test_listener_cannot_control_broadcast(self):
+        path = self.create()
+        self.client.force_authenticate(self.viewer)
+        for action in ("start/", "end/", "rotate-key/"):
+            self.assertEqual(self.client.post(path + action).status_code, 403)
+
+    def test_cookie_login_refresh_logout_and_role(self):
+        from django.conf import settings
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
+
+        self.owner.set_password("local-test-password")
+        self.owner.save(update_fields=["password"])
+        client = APIClient(enforce_csrf_checks=True)
+        session = "/api/live/session/"
+        login = "/api/live/login/"
+        credentials = {"email": self.owner.email, "password": "local-test-password"}
+        self.assertFalse(client.get(session).data["authenticated"])
+        self.assertEqual(client.post(login, credentials).status_code, 403)
+        csrf = client.get(session).data["csrf"]
+        response = client.post(login, credentials, HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {"authenticated": True})
+        self.assertTrue(response.cookies[settings.AUTH_COOKIE]["httponly"])
+        self.assertTrue(client.get(session).data["user"]["can_broadcast"])
+        client.cookies.pop(settings.AUTH_COOKIE)
+        self.assertFalse(client.get(session).data["authenticated"])
+        refresh = client.post("/api/live/refresh/", {}, HTTP_X_CSRFTOKEN=client.get(session).data["csrf"])
+        self.assertEqual(refresh.status_code, 200, refresh.data)
+        self.assertEqual(refresh.data, {"authenticated": True})
+        self.assertTrue(client.get(session).data["authenticated"])
+        token = client.cookies["refresh"].value
+        self.assertEqual(client.post("/api/logout/", HTTP_X_CSRFTOKEN=client.get(session).data["csrf"]).status_code, 204)
+        self.assertFalse(client.get(session).data["authenticated"])
+        self.assertTrue(BlacklistedToken.objects.filter(token__user=self.owner).exists())
+        client.cookies["refresh"] = token
+        self.assertEqual(client.post("/api/live/refresh/", {}, HTTP_X_CSRFTOKEN=client.get(session).data["csrf"]).status_code, 401)
+
+    def test_second_artist_cannot_manage_another_broadcast(self):
+        path = self.create()
+        Artist.objects.create(user=self.viewer, artistname="Other host")
+        self.client.force_authenticate(self.viewer)
+        for action in ("start/", "end/", "rotate-key/"):
+            self.assertEqual(self.client.post(path + action).status_code, 403)
+        self.assertEqual(self.client.patch(path, {"title": "Changed"}).status_code, 403)

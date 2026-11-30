@@ -7,3 +7,7 @@ Artist ownership gates mutations. Database row locks serialize lifecycle and met
 Existing ticket and wallet tests and new broadcast tests ran on a focused SQLite settings profile. Fourteen passed and two PostgreSQL locking tests skipped. Django project check ran and reported 41 model warnings. A focused migration dry run found no missing changes for live_events. Full PostgreSQL migration execution and production Redis validation remain pending.
 
 A real local FFmpeg broadcast passed through RTMP and MediaMTX. An HLS client decoded video and audio. Django reported live, then ended after signal loss, with a peak of one viewer.
+
+## Phase 3
+
+The shared artist check gates broadcast mutations and media publishing. Ownership continues to gate object writes. The Live session API returns role information derived from the Django account. Live-specific cookie login and refresh reuse existing JWT behavior and strip token response bodies. Existing authentication endpoints are preserved. No schema changes are required.

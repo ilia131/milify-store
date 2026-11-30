@@ -1,6 +1,9 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import {useState} from "react";
+import {api} from "@/lib/client";
+import {useSession} from "./session";
+import { useRouter, usePathname } from "next/navigation";
 import {
   Compass,
   LayoutGrid,
@@ -15,7 +18,7 @@ const nav = [
   { url: "/", label: "کشف اجراها", Icon: Compass },
   { url: "/categories", label: "دسته‌بندی‌ها", Icon: LayoutGrid },
   { url: "/events", label: "رویدادها", Icon: CalendarDays },
-  { url: "/studio", label: "استودیوی پخش", Icon: Podcast },
+  { url: "/dashboard/live", label: "استودیوی پخش", Icon: Podcast },
 ];
 export function Shell({
   children,
@@ -25,6 +28,11 @@ export function Shell({
   channels: LiveStream[];
 }) {
   const path = usePathname();
+  const router = useRouter();
+  const {user,pending,error,clear}=useSession();
+  const [busy,lock]=useState(false);
+  const [note,report]=useState("");
+  const links=nav.filter(item=>item.Icon!==Podcast||user?.can_broadcast);
   return (
     <>
       <header>
@@ -39,14 +47,18 @@ export function Shell({
             placeholder="جست‌وجوی اجرا، هنرمند و رویداد…"
           />
         </form>
-        <Link className="account" href="/login">
-          <UserRound size={17} /> ورود
-        </Link>
+        {user ? <button className="account" disabled={busy} onClick={async ()=>{
+          lock(true);
+          try {await api("logout/","POST");clear();router.replace("/");}
+          catch {report("خروج انجام نشد. دوباره تلاش کنید.");}
+          finally {lock(false);}
+        }}>خروج</button> : !pending&&!error&&<Link className="account" href="/login"><UserRound size={17}/> ورود</Link>}
+        {(note||error)&&<small role="alert">{note||error}</small>}
       </header>
       <aside>
         <small>مرور پلتفرم</small>
         <nav>
-          {nav.map(({ url, label, Icon }) => (
+          {links.map(({ url, label, Icon }) => (
             <Link
               key={url}
               className={url === path ? "selected" : ""}
@@ -69,7 +81,7 @@ export function Shell({
       </aside>
       <main>{children}</main>
       <nav className="mobile">
-        {nav.map(({ url, label, Icon }) => (
+        {links.map(({ url, label, Icon }) => (
           <Link key={url} href={url} className={path === url ? "selected" : ""}>
             <Icon size={18} />
             {label}

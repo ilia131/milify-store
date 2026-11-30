@@ -4,6 +4,7 @@ from django.contrib.auth.hashers import check_password
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from .access import broadcast_artist
 from .models import Broadcast
 
 
@@ -15,11 +16,12 @@ def authorize_media(request):
         stream_id = uuid.UUID(str(request.data.get("path", "")))
     except ValueError:
         return Response(status=403)
-    stream = Broadcast.objects.filter(pk=stream_id).first()
+    stream = Broadcast.objects.select_related("artist__user").filter(pk=stream_id).first()
     allowed = False
     if stream and request.data.get("action") == "publish":
         password = request.data.get("password")
-        allowed = (stream.status == Broadcast.Status.PREPARING and isinstance(password, str)
+        allowed = (stream.status == Broadcast.Status.PREPARING and broadcast_artist(stream.artist.user) is not None
+                   and isinstance(password, str)
                    and len(password) <= 128 and bool(stream.key_digest) and check_password(password, stream.key_digest))
     elif stream and request.data.get("action") == "read":
         allowed = stream.public and stream.status == Broadcast.Status.LIVE

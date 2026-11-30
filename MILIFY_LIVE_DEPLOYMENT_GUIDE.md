@@ -28,3 +28,11 @@ Run the media service from milify-live/streaming with docker compose config foll
 The studio can preview camera and microphone over HTTPS. Setting the frontend runtime variable LIVE_WHIP_ORIGIN enables the publish action for an active session. Use an HTTPS WHIP endpoint controlled by Milify. Proxy POST and DELETE to MediaMTX WebRTC with auth headers and allow the frontend origin, including access to the Location response header. Configure ICE candidates and a reachable UDP port or TURN. Keep MediaMTX HTTP authorization and the Django lifecycle hook enabled. The studio continues to rely on Django's confirmed lifecycle state.
 
 The stock deployment leaves WebRTC disabled. Validate candidate reachability, authenticated publish, H.264 and Opus playback compatibility, and stopping on Android and iOS before turning the pilot on. The existing MPEG-TS HLS profile requires a compatible audio pipeline for WebRTC sources. Use a separately validated fMP4 HLS profile or transcode audio to AAC where needed.
+
+## Phase 3 rollout and WHIP staging
+
+Roll out the Django Live auth endpoints before the new frontend. Keep the existing same-origin /api/ proxy for the Live domain. Verify a fresh login, logout, role denial and reload against staging. No migration is required for Phase 3.
+
+For a separate WHIP staging rollout, set MediaMTX webrtc to true and bind its signaling service to a private upstream on port 8889. Terminate TLS at Nginx and route the stream path and resource URLs to that service. Configure MediaMTX to allow the exact Live web origin. Forward Authorization and preserve or rewrite Location to the same external origin. Verify preflight and allow POST and DELETE. Advertise the approved ICE hostname using webrtcAdditionalHosts. Review reachability for the configured media UDP listener (8189 by default) or a separately approved TURN deployment. Keep the Django MediaMTX authorization hook and the lifecycle callback. Set LIVE_WHIP_ORIGIN only after those checks pass. Verify the HLS audio pipeline with real encoded audio from Android and iOS before release.
+
+Reference [MediaMTX WebRTC connectivity](https://mediamtx.org/docs/features/webrtc-specific-features) and [WHIP publishing](https://mediamtx.org/docs/publish/webrtc-clients). Network exposure and Production configuration require explicit approval.

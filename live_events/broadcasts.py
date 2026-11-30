@@ -7,11 +7,15 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticatedOrReadOnly, SAFE_METHODS
 from rest_framework.response import Response
 
+from .access import broadcast_artist
 from .models import Broadcast
 from .views import Pagination
 
 
 class BroadcastOwner(BasePermission):
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS or broadcast_artist(request.user) is not None
+
     def has_object_permission(self, request, view, obj):
         return request.method in SAFE_METHODS or obj.artist.user_id == request.user.pk
 
@@ -57,7 +61,7 @@ class BroadcastViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Re
         return query
 
     def perform_create(self, serializer):
-        artist = getattr(self.request.user, "artist_profile", None)
+        artist = broadcast_artist(self.request.user)
         if artist is None:
             raise PermissionDenied()
         serializer.save(artist=artist)

@@ -22,3 +22,9 @@ The Django API uses the existing Milify JWT. Browser mutations using cookies req
 | POST | /api/broadcast-media-auth/, /api/broadcast-media-event/ | Internal MediaMTX authorization and lifecycle hooks |
 
 Media events require a server-only bearer token. Observer counters measure MediaMTX playback sessions. They do not measure unique people. Media credentials never appear in discovery serializers.
+
+## Phase 3 session API
+
+GET /api/live/session/ includes authenticated and user. The user object contains id, username and can_broadcast or is null for a guest. The same response supplies the masked CSRF token for writes. POST /api/live/login/ accepts the existing email and password payload. POST /api/live/refresh/ restores the existing refresh-cookie session. Both require CSRF and return authenticated without returning JWTs in JSON. POST /api/logout/ continues to blacklist the refresh token and clear the cookies.
+
+An active account with the existing Artist relationship can manage broadcasts it owns. The inspected artist model has no separate broadcast approval flag. Public discovery and permitted chat retain their existing rules.

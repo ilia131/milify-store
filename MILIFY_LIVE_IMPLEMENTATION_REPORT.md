@@ -18,3 +18,7 @@ Reusable components include Shell, LiveStreamCard, FeaturedStream, ArtistCard, C
 Production build, TypeScript, ESLint and two Node tests passed. The backend report records the Django checks and local RTMP/HLS test. Remaining work includes authorized private playback, full artist studio history and recovery, user-facing notification preference controls, dedicated event editing UI, profile social links, recording, adaptive transcoding and deployment validation. Sample artwork uses existing Milify assets and a generated studio banner. Confirm publication rights for sample artwork before exposing preview mode on a public domain.
 
 Chromium verified ten routes at 320, 390, 768 and 1440 pixels with RTL and no horizontal overflow. It also verified navigation, local chat, following, studio practice start and end, and empty search.
+
+## Phase 3
+
+The shell restores the Django cookie session and shows role-aware navigation. Login and studio routes gate rendering on that session. The camera source requests media from the Start Live action before creating any broadcast. The external RTMP source remains available. A browser without an enabled WHIP origin can preview its camera and microphone. It does not create a browser broadcast.

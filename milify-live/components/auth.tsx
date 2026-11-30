@@ -1,14 +1,19 @@
 "use client";
+import {useRouter} from "next/navigation";
+import {destination,useSession} from "./session";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/client";
 export function AuthForm({
   mode,
-  enabled,
+  enabled, next,
 }: {
   mode: "login" | "register" | "forgot-password";
   enabled: boolean;
+  next?: string;
 }) {
+  const router=useRouter();
+  const {sync}=useSession();
   const [note, set] = useState(""),
     [busy, lock] = useState(false);
   const register = mode === "register",
@@ -49,10 +54,16 @@ export function AuthForm({
                 ? "users/"
                 : reset
                   ? "users/reset_password/"
-                  : "jwt/create/",
+                  : "live/login/",
               "POST",
               data,
             );
+            if(!register&&!reset){
+              const user=await sync(false);
+              if(!user)throw Error("نشست ورود ایجاد نشد.");
+              router.replace(destination(user,next));
+              return;
+            }
             set(
               reset
                 ? "درخواست بازیابی ارسال شد"

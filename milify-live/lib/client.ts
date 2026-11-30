@@ -1,57 +1,56 @@
-let refresh: Promise<boolean> | null = null;
-async function csrfToken() {
-  const r = await fetch("/api/live/session/", {
-    cache: "no-store",
-    credentials: "same-origin",
+export type LiveUser = { id: number; username: string; can_broadcast: boolean };
+type Session = { csrf: string; authenticated: boolean; user: LiveUser | null };
+
+async function session(signal?: AbortSignal): Promise<Session> {
+  const response = await fetch("/api/live/session/", {
+    cache: "no-store", credentials: "same-origin", signal,
   });
-  if (!r.ok) throw Error("نشست در دسترس نیست");
-  return ((await r.json()) as { csrf: string }).csrf;
+  if (!response.ok) throw Error("نشست در دسترس نیست.");
+  return response.json();
 }
-export async function api<T>(
-  path: string,
-  method = "GET",
-  body?: FormData | Record<string, unknown>,
-): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (method !== "GET") headers["X-CSRFToken"] = await csrfToken();
-  if (body && !(body instanceof FormData))
-    headers["Content-Type"] = "application/json";
-  const send = () =>
-    fetch("/api/" + path, {
-      method,
-      headers,
-      credentials: "same-origin",
-      body:
-        body instanceof FormData
-          ? body
-          : body
-            ? JSON.stringify(body)
-            : undefined,
-      cache: "no-store",
+
+let refreshing: Promise<boolean> | null = null;
+function refresh() {
+  refreshing ??= session().then(async ({csrf}) => {
+    const response = await fetch("/api/live/refresh/", {
+      method: "POST", cache: "no-store", credentials: "same-origin",
+      headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
+      body: "{}",
     });
-  let r = await send();
-  if (r.status === 401 && !path.startsWith("jwt/")) {
-    refresh ??= csrfToken()
-      .then((csrf) =>
-        fetch("/api/jwt/refresh/", {
-          method: "POST",
-          headers: { "X-CSRFToken": csrf, "Content-Type": "application/json" },
-          body: "{}",
-        }),
-      )
-      .then((v) => v.ok)
-      .finally(() => {
-        refresh = null;
-      });
-    if (await refresh) r = await send();
+    if (response.status === 401 || response.status === 403 || response.status === 400) return false;
+    if (!response.ok) throw Error("بازیابی نشست ممکن نشد.");
+    return true;
+  }).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+export async function currentUser(restore = true) {
+  const state = await session();
+  return state.authenticated ? state.user : restore && await refresh() ? (await session()).user : null;
+}
+
+export async function api<T>(
+  path: string, method = "GET", body?: FormData | Record<string, unknown>, signal?: AbortSignal,
+): Promise<T> {
+  const send = async () => {
+    const headers: Record<string, string> = {};
+    if (method !== "GET") headers["X-CSRFToken"] = (await session(signal)).csrf;
+    if (body && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
+    return fetch("/api/" + path, {
+      method, headers, credentials: "same-origin", cache: "no-store", signal,
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+    });
+  };
+  if(path === "logout/" && refreshing) await refreshing.catch(()=>false);
+  let response = await send();
+  if (response.status === 401 && !["live/login/", "logout/"].includes(path)) {
+    if (await refresh()) response = await send();
+    if (response.status === 401) window.dispatchEvent(new Event("milify:expired"));
   }
-  if (!r.ok)
-    throw Error(
-      r.status === 401 || r.status === 403
-        ? "ورود یا مجوز دسترسی لازم است."
-        : r.status === 429
-          ? "برای ارسال دوباره کمی صبر کنید."
-          : "درخواست پذیرفته نشد. اطلاعات را بررسی کنید.",
-    );
-  return r.status === 204 ? (undefined as T) : r.json();
+  if (!response.ok) {
+    throw Error(response.status === 401 || response.status === 403
+      ? path === "live/login/" ? "ورود ممکن نشد. اطلاعات حساب را بررسی کنید." : "ورود یا مجوز دسترسی لازم است."
+      : response.status === 429 ? "برای ارسال دوباره کمی صبر کنید." : "درخواست پذیرفته نشد.");
+  }
+  return response.status === 204 ? undefined as T : response.json();
 }

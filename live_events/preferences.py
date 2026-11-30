@@ -5,13 +5,16 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from .access import broadcast_artist
 from .models import EventReminder, LiveEvent, LiveNotificationPreference
 
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def session(request):
-    return Response({"csrf": get_token(request), "authenticated": request.user.is_authenticated},
+    user = request.user
+    profile = {"id": user.pk, "username": user.username, "can_broadcast": broadcast_artist(user) is not None} if user.is_authenticated else None
+    return Response({"csrf": get_token(request), "authenticated": user.is_authenticated, "user": profile},
                     headers={"Cache-Control": "no-store"})
 
 
