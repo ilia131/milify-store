@@ -22,10 +22,10 @@ def breakdown(original, net, shipping, packaging, rate):
     }
 
 
-def history(order, actor, previous, current, *, shipment=None, note=""):
+def history(order, actor, previous, current, *, shipment=None, note="", admin_actor=False):
     role = "SYSTEM"
     if actor is not None:
-        role = "ADMIN" if actor.is_superuser else "CUSTOMER" if actor.pk == order.user_id else "ARTIST"
+        role = "ADMIN" if actor.is_superuser or admin_actor else "CUSTOMER" if actor.pk == order.user_id else "ARTIST"
     OrderStatusHistory.objects.create(order=order, shipment=shipment, actor=actor, actor_role=role,
         previous=previous, current=current, note=note, tracking=shipment.tracking if shipment else "")
 

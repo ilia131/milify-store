@@ -37,6 +37,7 @@ user_patterns = [
 
 urlpatterns = [
     path("api/", include("artist_merchandise.urls")),
+    path("api/store-admin/", include("store_admin.urls")),
     path("api/", include("live_events.urls")),
     path("api/auth/mobile/", include("mobile_auth.urls")),
     path("api/listening-rooms/", include("listening_rooms.urls")),

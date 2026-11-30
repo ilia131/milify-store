@@ -7,6 +7,8 @@ from django.db import models
 class Category(models.Model):
     code = models.SlugField(primary_key=True, max_length=40)
     name = models.CharField(max_length=120)
+    active = models.BooleanField(default=True)
+    position = models.PositiveIntegerField(default=0)
 
 
 class Store(models.Model):

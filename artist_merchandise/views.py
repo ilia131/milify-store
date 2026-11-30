@@ -38,7 +38,7 @@ def checked(serializer, request):
 
 
 def catalog():
-    return Product.objects.filter(state="APPROVED", active=True, store__active=True, variants__active=True).distinct()
+    return Product.objects.filter(state="APPROVED", active=True, category__active=True, store__active=True, variants__active=True).distinct()
 
 
 class CatalogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -92,7 +92,7 @@ class CatalogViewSet(viewsets.ReadOnlyModelViewSet):
 
 class CategoriesViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [AllowAny]
-    queryset = Category.objects.order_by("code")
+    queryset = Category.objects.filter(active=True).order_by("position", "code")
     serializer_class = CategorySerializer
     pagination_class = Pagination
 
@@ -231,10 +231,10 @@ class QuoteInput(serializers.Serializer):
 
 class CartViewSet(BaseViewSet):
     def list(self, request):
-        rows = CartItem.objects.filter(user=request.user).select_related("variant__product__store__artist").prefetch_related("variant__product__images").order_by("pk")
+        rows = CartItem.objects.filter(user=request.user).select_related("variant__product__store__artist", "variant__product__category").prefetch_related("variant__product__images").order_by("pk")
         def availability(variant):
             product = variant.product
-            if not (variant.active and product.active and product.state == "APPROVED" and product.store.active):
+            if not (variant.active and product.active and product.state == "APPROVED" and product.store.active and product.category.active):
                 return 0
             return max(0, min(variant.purchase_limit, services.available(variant, timezone.now())))
 
@@ -306,7 +306,7 @@ class OrdersViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, BaseViewSe
     @action(detail=True)
     def tracking(self, request, pk=None):
         order = self.get_object()
-        page = self.paginate_queryset(order.history.all())
+        page = self.paginate_queryset(order.history.exclude(current="ADMIN_NOTE"))
         return self.get_paginated_response(HistorySerializer(page, many=True).data)
 
     @action(detail=True, methods=["post"])

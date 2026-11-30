@@ -42,14 +42,17 @@ def request_return(actor, shipment_id, lines, **fields):
 
 
 @transaction.atomic
-def transition(actor, pk, state, restock=False):
+def transition(actor, pk, state, restock=False, *, store_admin=False):
+    from store_admin.access import capabilities
+
+    delegated = store_admin and "returns" in capabilities(actor)
     entry = get_object_or_404(ReturnRequest.objects.select_related("shipment__store__artist"), pk=pk)
     order = locked_order(None, entry.shipment.order_id)
     entry.refresh_from_db()
     buyer = actor.pk == order.user_id
     seller = actor.pk == entry.shipment.store.artist.user_id
     allowed = (actor.is_superuser if state == "REFUNDED" else
-               buyer if state in {"RETURN_IN_TRANSIT", "CANCELLED"} else actor.is_superuser or seller)
+               buyer if state in {"RETURN_IN_TRANSIT", "CANCELLED"} else actor.is_superuser or delegated or seller)
     if not allowed:
         raise PermissionDenied()
     previous = entry.state
@@ -70,7 +73,7 @@ def transition(actor, pk, state, restock=False):
         credit_return(order, entry)
     entry.state = state
     entry.save(update_fields=["state", "restock", "refund_amount"])
-    history(order, actor, previous, state, shipment=entry.shipment, note=f"Return {entry.pk}")
+    history(order, actor, previous, state, shipment=entry.shipment, note=f"Return {entry.pk}", admin_actor=delegated)
     audit(actor, "merch_return_" + state.lower(), entry)
     return entry
 

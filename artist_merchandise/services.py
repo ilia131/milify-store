@@ -65,7 +65,7 @@ def price_items(variants, products, quantities, now):
         product = products[variant.product_id]
         quantity = quantities[variant.pk]
         if (product.state != "APPROVED" or not product.active or not product.store.active or not variant.active
-                or quantity > variant.purchase_limit or quantity > available(variant, now)):
+                or not product.category.active or quantity > variant.purchase_limit or quantity > available(variant, now)):
             raise ValidationError("SKU unavailable or purchase limit exceeded.")
         original, net = subtotals.get(product.store_id, (Decimal(0), Decimal(0)))
         subtotals[product.store_id] = (original + variant.original_price * quantity, net + variant.selling_price * quantity)
@@ -86,7 +86,7 @@ def quote(items):
     quantities = {item["variant"]: item["quantity"] for item in items}
     if len(quantities) != len(items):
         raise ValidationError("Each SKU may occur once.")
-    variants = list(Variant.objects.filter(pk__in=quantities).select_related("product__store"))
+    variants = list(Variant.objects.filter(pk__in=quantities).select_related("product__store", "product__category"))
     products = {variant.product_id: variant.product for variant in variants}
     invoice, shipments, _ = price_items(variants, products, quantities, timezone.now())
     return {"invoice": invoice, "shipments": shipments}
@@ -104,7 +104,7 @@ def checkout(user, key, items, address=None, *, address_id=None, save_address=Fa
     variants = list(Variant.objects.select_for_update(of=("self",)).filter(pk__in=quantities)
                     .order_by("pk"))
     products = {p.pk: p for p in Product.objects.select_for_update(of=("self",))
-                .filter(pk__in=[v.product_id for v in variants]).select_related("store").order_by("pk")}
+                .filter(pk__in=[v.product_id for v in variants]).select_related("store", "category").order_by("pk")}
     get_user_model().objects.select_for_update().get(pk=user.pk)
     prior = Order.objects.filter(user=user, request_key=key).first()
     if prior:
@@ -261,7 +261,10 @@ def cancel(user, pk):
 
 
 @transaction.atomic
-def shipment_transition(actor, pk, state, tracking="", metadata=None):
+def shipment_transition(actor, pk, state, tracking="", metadata=None, *, store_admin=False):
+    from store_admin.access import capabilities
+
+    delegated = store_admin and "shipping" in capabilities(actor)
     shipment = get_object_or_404(Shipment, pk=pk)
     order = locked_order(None, shipment.order_id)
     shipment = Shipment.objects.select_for_update().select_related("store__artist").get(pk=pk)
@@ -270,7 +273,7 @@ def shipment_transition(actor, pk, state, tracking="", metadata=None):
     if state == "RETURN_REQUESTED":
         if order.user_id != actor.pk:
             raise PermissionDenied()
-    elif not actor.is_superuser and shipment.store.artist.user_id != actor.pk:
+    elif not (actor.is_superuser or delegated) and shipment.store.artist.user_id != actor.pk:
         raise PermissionDenied()
     transitions = {
         "PAID": {"PROCESSING"}, "PROCESSING": {"PACKED", "PACKING"},
@@ -298,7 +301,7 @@ def shipment_transition(actor, pk, state, tracking="", metadata=None):
         shipment.shipping_details["prepared_at"] = timezone.now().isoformat()
     shipment.state = state
     shipment.save(update_fields=["state", "tracking", "shipped_at", "delivered_at", "shipping_details"])
-    history(order, actor, previous, state, shipment=shipment, note=(metadata or {}).get("notes", ""))
+    history(order, actor, previous, state, shipment=shipment, note=(metadata or {}).get("notes", ""), admin_actor=delegated)
     audit(actor, "merch_" + state.lower(), shipment)
     return shipment
 

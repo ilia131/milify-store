@@ -13,7 +13,7 @@ ORIGIN = "https://store.milify.ir"
 
 
 def products():
-    return Product.objects.filter(state="APPROVED", active=True, store__active=True, variants__active=True).distinct()
+    return Product.objects.filter(state="APPROVED", active=True, category__active=True, store__active=True, variants__active=True).distinct()
 
 
 def product_path(obj):
@@ -32,7 +32,7 @@ def metadata(request, entity, key):
         photo = obj.images.first()
         image = photo.image if photo else None
     elif entity == "category":
-        obj = get_object_or_404(Category, code__iexact=key)
+        obj = get_object_or_404(Category, code__iexact=key, active=True)
         title, description, path = obj.name, f"محصولات {obj.name} در فروشگاه میلی‌فای", f"/category/{obj.code.lower()}/"
     elif entity == "artist":
         if not key.isascii() or not key.isdecimal():
@@ -77,6 +77,6 @@ def sitemap(request):
             suppressed[kind].add(key)
     paths = ["/"]
     paths.extend(product_path(obj) for obj in products().only("pk", "slug").iterator() if str(obj.pk) not in suppressed["STORE_PRODUCT"])
-    paths.extend(f"/category/{code.lower()}/" for code in Category.objects.values_list("code", flat=True).iterator() if str(code) not in suppressed["STORE_CATEGORY"])
+    paths.extend(f"/category/{code.lower()}/" for code in Category.objects.filter(active=True).values_list("code", flat=True).iterator() if str(code) not in suppressed["STORE_CATEGORY"])
     paths.extend(f"/artist/{pk}/" for pk in Store.objects.filter(active=True).values_list("pk", flat=True).iterator() if str(pk) not in suppressed["STORE_ARTIST"])
     return Response([ORIGIN + path for path in paths])

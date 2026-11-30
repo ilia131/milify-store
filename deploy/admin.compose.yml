@@ -1,0 +1,15 @@
+services:
+  milify-store-admin:
+    build:
+      context: ../admin-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:3002"
+    environment:
+      ADMIN_ORIGIN: https://admin.milify.ir
+      MILIFY_API_ORIGIN: ${MILIFY_ADMIN_API_ORIGIN:-https://api.milify.ir}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
