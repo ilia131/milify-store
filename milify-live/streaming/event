@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+case "$1" in
+  read|unread) connection="$MTX_READER_ID";;
+  ready|offline) connection="$MTX_SOURCE_ID";;
+  *) exit 1;;
+esac
+exec curl --fail --silent --show-error --max-time 5 --retry 2 --retry-all-errors --output /dev/null \
+  -H "Authorization: Bearer ${LIVE_MEDIA_HOOK_TOKEN:?}" \
+  --data-urlencode "event=$1" --data-urlencode "path=$MTX_PATH" --data-urlencode "connection=$connection" \
+  "${LIVE_MEDIA_EVENT_URL:?}"

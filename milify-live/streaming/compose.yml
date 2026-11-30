@@ -1,0 +1,12 @@
+services:
+  live-media:
+    build: .
+    environment:
+      MTX_AUTHHTTPADDRESS: ${LIVE_MEDIA_AUTH_URL:?}
+      LIVE_MEDIA_EVENT_URL: ${LIVE_MEDIA_EVENT_URL:?}
+      LIVE_MEDIA_HOOK_TOKEN: ${LIVE_MEDIA_HOOK_TOKEN:?}
+      MTX_HLSALLOWORIGINS: ${LIVE_WEB_ORIGIN:?}
+    ports:
+      - "127.0.0.1:1935:1935"
+      - "127.0.0.1:8888:8888"
+    restart: unless-stopped

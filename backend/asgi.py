@@ -11,10 +11,12 @@ from django.conf import settings
 from django.urls import path
 
 from listening_rooms.consumers import RoomConsumer
+from live_events.consumers import BroadcastChatConsumer
 
 application = ProtocolTypeRouter({
     "http": django_application,
     "websocket": OriginValidator(URLRouter([
+        path("ws/broadcasts/<uuid:stream_id>/", BroadcastChatConsumer.as_asgi()),
         path("ws/listening-rooms/<uuid:room_id>/", RoomConsumer.as_asgi()),
     ]), [*settings.ALLOWED_HOSTS, settings.FRONTEND_URL]),
 })

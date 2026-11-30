@@ -22,6 +22,8 @@ class Pagination(PageNumberPagination):
 
 
 class EventSerializer(serializers.ModelSerializer):
+    artist_uuid = serializers.UUIDField(source="artist.uuid", read_only=True)
+    artist_name = serializers.CharField(source="artist.artistname", read_only=True)
     available = serializers.SerializerMethodField()
     sold = serializers.SerializerMethodField()
 

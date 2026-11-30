@@ -1,0 +1,17 @@
+moq: false
+authMethod: http
+authHTTPAddress: http://backend:8000/api/broadcast-media-auth/
+rtsp: false
+srt: false
+webrtc: false
+hlsVariant: mpegts
+hlsAllowOrigins: []
+hlsSegmentCount: 4
+pathDefaults:
+  overridePublisher: false
+  runOnAvailable: /hooks/event ready
+  runOnUnavailable: /hooks/event offline
+  runOnRead: /hooks/event read
+  runOnUnread: /hooks/event unread
+paths:
+  all_others:
