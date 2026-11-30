@@ -59,6 +59,41 @@ class MarketplaceTests(TransactionTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return f"/api/orders/{response.data['id']}/"
 
+    def test_artist_store_workflow_requires_ownership_and_admin_approval(self):
+        path = f"/api/artist-store-products/{self.product.pk}/workflow/"
+        self.product.state, self.product.active = "DRAFT", False
+        self.product.save()
+        self.assertEqual(self.client.post(path, {"operation": "publish"}, format="json").status_code, 404)
+        self.client.force_authenticate(self.artist_user)
+        self.assertEqual(self.client.post(path, {"operation": "publish"}, format="json").status_code, 400)
+        self.assertEqual(self.client.post(path, {"operation": "submit"}, format="json").status_code, 400)
+        image = BytesIO()
+        Image.new("RGB", (16, 16)).save(image, "PNG")
+        images = f"/api/artist-store-products/{self.product.pk}/images/"
+        upload = self.client.post(images, {"image": SimpleUploadedFile("cover.png", image.getvalue(), "image/png")}, format="multipart")
+        self.assertEqual(upload.status_code, 201, upload.data)
+        result = self.client.post(path, {"operation": "submit"}, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data["state"], "PENDING")
+        self.assertFalse(result.data["active"])
+        self.assertEqual(self.client.get(f"/api/artist-merchandise/{self.product.pk}/").status_code, 404)
+
+    def test_seller_report_and_order_detail_do_not_cross_ownership(self):
+        self.make_order()
+        shipment = self.store.shipment_set.get()
+        path = f"/api/artist/store/orders/{shipment.pk}/"
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.get("/api/artist/store/report/").status_code, 404)
+        self.client.force_authenticate(self.artist_user)
+        report = self.client.get("/api/artist/store/report/")
+        self.assertEqual(report.status_code, 200, report.data)
+        self.assertEqual(report.data["products"], 1)
+        detail = self.client.get(path)
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(detail.data["payment_state"], "RESERVED")
+        self.assertNotIn("address", detail.data)
+        self.assertEqual(self.client.post(path, {"state": "SHIPPED", "tracking": "fixture"}, format="json").status_code, 400)
+
     def test_catalog_private_fields_and_owner(self):
         result = self.client.get(f"/api/artist-merchandise/{self.product.pk}/")
         self.assertEqual(result.status_code, 200)

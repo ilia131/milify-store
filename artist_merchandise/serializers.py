@@ -9,6 +9,15 @@ from rest_framework import serializers
 from .models import Category, CustomerAddress, Order, OrderLine, OrderStatusHistory, Product, ProductImage, RevenueEntry, Shipment, Store, Variant, ReturnRequest
 
 
+def validate_merch_image(file):
+    if file.size > 8 * 1024 * 1024:
+        raise serializers.ValidationError("حداکثر حجم تصویر ۸ مگابایت است.")
+    image = file.image
+    if image.format not in {"JPEG", "PNG", "WEBP"} or max(image.size) > 4096:
+        raise serializers.ValidationError("تصویر JPEG، PNG یا WebP با حداکثر ابعاد ۴۰۹۶ پیکسل لازم است.")
+    return file
+
+
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
@@ -16,6 +25,9 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class StoreSerializer(serializers.ModelSerializer):
+    validate_logo = staticmethod(validate_merch_image)
+    validate_banner = staticmethod(validate_merch_image)
+
     artist_name = serializers.CharField(source="artist.artistname", read_only=True)
     artist_uuid = serializers.UUIDField(source="artist.uuid", read_only=True)
     artist_bio = serializers.CharField(source="artist.bio", read_only=True)
@@ -68,6 +80,8 @@ class PrivateVariantSerializer(PublicVariantSerializer):
 
 
 class ImageSerializer(serializers.ModelSerializer):
+    validate_image = staticmethod(validate_merch_image)
+
     class Meta:
         model = ProductImage
         fields = ["id", "image", "position"]
@@ -77,6 +91,11 @@ class ProductSerializer(serializers.ModelSerializer):
     artist_name = serializers.CharField(source="store.artist.artistname", read_only=True)
     images = ImageSerializer(many=True, read_only=True)
     variants = serializers.SerializerMethodField()
+
+    def validate_category(self, category):
+        if not category.active:
+            raise serializers.ValidationError("دسته‌بندی غیرفعال است.")
+        return category
 
     def get_variants(self, obj):
         return PublicVariantSerializer([variant for variant in obj.variants.all() if variant.active], many=True).data

@@ -30,6 +30,9 @@ def product_action(state, active, label):
                 product.active = active
                 product.save(update_fields=["state", "active", "updated_at"])
                 audit(request.user, "merch_product_" + state.lower(), product)
+                if state in {"APPROVED", "REJECTED"}:
+                    from artist_merchandise.notifications import notify
+                    notify(product.store.artist, "محصول تأیید شد" if state == "APPROVED" else "محصول رد شد", product.title)
 
     moderation.__name__ = "set_" + state.lower()
     return moderation

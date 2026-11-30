@@ -26,6 +26,9 @@ class Store(models.Model):
 class Product(models.Model):
     class State(models.TextChoices):
         DRAFT = "DRAFT"
+        PENDING = "PENDING"
+        ARCHIVED = "ARCHIVED"
+        DELETE_REQUESTED = "DELETE_REQ"
         APPROVED = "APPROVED"
         REJECTED = "REJECTED"
 
@@ -245,3 +248,42 @@ class ReturnRequest(models.Model):
     refund_amount = models.DecimalField(max_digits=12, decimal_places=0, null=True)
     state = models.CharField(max_length=24, default="REQUESTED")
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ArtistBankAccount(models.Model):
+    store = models.ForeignKey(Store, on_delete=models.PROTECT)
+    encrypted_iban = models.TextField(editable=False)
+    last_four = models.CharField(max_length=4, editable=False)
+    holder = models.CharField(max_length=160)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ArtistPayout(models.Model):
+    class State(models.TextChoices):
+        PENDING = "PENDING"
+        APPROVED = "APPROVED"
+        REJECTED = "REJECTED"
+        PAID = "PAID"
+        CANCELLED = "CANCELLED"
+
+    store = models.ForeignKey(Store, on_delete=models.PROTECT)
+    destination = models.ForeignKey(ArtistBankAccount, on_delete=models.PROTECT)
+    request_key = models.UUIDField(editable=False)
+    reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    amount = models.DecimalField(max_digits=14, decimal_places=0)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.PENDING, db_index=True)
+    note = models.CharField(max_length=500, blank=True)
+    decision_note = models.CharField(max_length=500, blank=True)
+    bank_reference = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    paid_at = models.DateTimeField(null=True)
+    encrypted_receipt = models.BinaryField(null=True, editable=False)
+    history = models.JSONField(default=list, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        permissions = [("manage_artist_payouts", "Can review and record artist payouts")]
+        constraints = [
+            models.UniqueConstraint(fields=["store", "request_key"], name="artist_payout_request_unique"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="artist_payout_positive"),
+        ]

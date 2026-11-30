@@ -14,7 +14,7 @@ from rest_framework.throttling import AnonRateThrottle
 from live_events.services import audit
 
 from . import addresses, returns, services, zibal
-from .models import CartItem, Category, CustomerAddress, Order, OrderLine, Product, ProductImage, RevenueEntry, ReturnRequest, Shipment, Store, Variant
+from .models import CartItem, Category, CustomerAddress, Order, OrderLine, Product, ProductImage, RevenueEntry, ReturnRequest, Shipment, Store, Variant, VariantChange
 from .serializers import (
     CategorySerializer, CheckoutInput, CustomerAddressSerializer, HistorySerializer, ImageSerializer, ItemInput, OrderSerializer, PrivateVariantSerializer,
     ProductCreateSerializer, ProductSerializer, RevenueSerializer, ReturnSerializer, ShipmentSerializer, StoreSerializer,
@@ -96,6 +96,14 @@ class CategoriesViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = CategorySerializer
     pagination_class = Pagination
 
+    def get_queryset(self):
+        query = self.queryset
+        for key, lookup in (("q", "name__icontains"), ("code", "code")):
+            value = self.request.query_params.get(key, "").strip()[:100]
+            if value:
+                query = query.filter(**{lookup: value})
+        return query
+
 
 class StoreViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mixins.ListModelMixin,
                    mixins.RetrieveModelMixin, BaseViewSet):
@@ -107,6 +115,11 @@ class StoreViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mixins.List
         if self.request.user.is_authenticated:
             return query.filter(Q(active=True) | Q(artist__user=self.request.user))
         return query.filter(active=True)
+
+    @action(detail=False, permission_classes=[IsAuthenticated])
+    def mine(self, request):
+        store = get_object_or_404(Store.objects.select_related("artist"), artist__user=request.user)
+        return Response(self.get_serializer(store).data)
 
     def perform_create(self, serializer):
         artist = getattr(self.request.user, "artist_profile", None)
@@ -134,8 +147,15 @@ class ManageProductsViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mi
         return ProductCreateSerializer if self.action == "create" else ProductSerializer
 
     def get_queryset(self):
-        return Product.objects.filter(store__artist__user=self.request.user).prefetch_related(
+        products = Product.objects.filter(store__artist__user=self.request.user).prefetch_related(
             "images", "variants").order_by("pk")
+        if self.action == "list":
+            query = self.request.query_params
+            if query.get("q"):
+                products = products.filter(title__icontains=query["q"][:100])
+            if query.get("state"):
+                products = products.filter(state=query["state"])
+        return products
 
     @transaction.atomic
     def perform_create(self, serializer):
@@ -164,6 +184,61 @@ class ManageProductsViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mi
         except IntegrityError as exc:
             raise serializers.ValidationError({"slug": "Slug conflicts with an existing product."}) from exc
         audit(self.request.user, "merch_product_update", product)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def workflow(self, request, pk=None):
+        product = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        operation = serializers.ChoiceField(
+            choices=["submit", "publish", "disable", "archive", "request-delete"],
+        ).run_validation(request.data.get("operation"))
+        if operation == "submit":
+            if product.state not in {Product.State.DRAFT, Product.State.REJECTED} or not (
+                product.store.active and product.category.active and product.images.exists()
+                and product.variants.filter(active=True).exists()
+            ):
+                raise serializers.ValidationError("محصول شرایط ارسال برای بررسی را ندارد.")
+            product.state, product.active = Product.State.PENDING, False
+        elif operation == "publish":
+            if product.state != Product.State.APPROVED or not (
+                product.store.active and product.category.active and product.variants.filter(active=True).exists()
+            ):
+                raise serializers.ValidationError("انتشار فقط برای محصول تأییدشده مجاز است.")
+            product.active = True
+        elif operation == "disable":
+            product.active = False
+        else:
+            product.state = Product.State.ARCHIVED if operation == "archive" else Product.State.DELETE_REQUESTED
+            product.active = False
+        product.save(update_fields=["state", "active", "updated_at"])
+        audit(request.user, "merch_product_" + operation, product)
+        if operation == "publish":
+            from .notifications import notify
+            notify(product.store.artist, "محصول منتشر شد", product.title)
+        return Response(self.get_serializer(product).data)
+
+    @action(detail=True, methods=["post"], url_path=r"images/(?P<image_id>[0-9]+)/primary")
+    @transaction.atomic
+    def primary_image(self, request, pk=None, image_id=None):
+        product = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        image = get_object_or_404(product.images, pk=image_id)
+        ordered = [image, *product.images.exclude(pk=image.pk)]
+        for position, item in enumerate(ordered):
+            item.position = position
+        ProductImage.objects.bulk_update(ordered, ["position"])
+        Product.objects.filter(pk=product.pk).update(state=Product.State.DRAFT, active=False)
+        audit(request.user, "merch_image_primary", image)
+        return Response(status=204)
+
+    @action(detail=True)
+    def inventory_history(self, request, pk=None):
+        entries = VariantChange.objects.filter(variant__product=self.get_object()).select_related("variant").order_by("-created_at", "-pk")
+        page = self.paginate_queryset(entries)
+        return self.get_paginated_response([
+            {"sku": entry.variant.sku, "before": entry.before.get("stock"), "after": entry.after.get("stock"),
+             "created_at": entry.created_at}
+            for entry in page
+        ])
 
     @action(detail=True, methods=["get", "post"])
     @transaction.atomic
@@ -206,7 +281,9 @@ class ManageProductsViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mi
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def images(self, request, pk=None):
-        product = self.get_object()
+        product = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        if product.images.count() >= 16:
+            raise serializers.ValidationError("حداکثر ۱۶ تصویر مجاز است.")
         form = ImageSerializer(data=request.data)
         form.is_valid(raise_exception=True)
         image = form.save(product=product)

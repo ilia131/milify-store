@@ -15,8 +15,11 @@ def capabilities(user):
     if not user.is_authenticated or not user.is_active or not user.is_staff:
         return set()
     if user.is_superuser:
-        return {*ROLES["STORE_ADMIN"], "private", "settings", "refund"}
-    return set().union(*(ROLES.get(group, set()) for group in user.groups.values_list("name", flat=True)))
+        return {*ROLES["STORE_ADMIN"], "private", "settings", "refund", "artist_payouts"}
+    rights = set().union(*(ROLES.get(group, set()) for group in user.groups.values_list("name", flat=True)))
+    if user.has_perm("artist_merchandise.manage_artist_payouts"):
+        rights.add("artist_payouts")
+    return rights
 
 
 class StoreAdminJWT(JWTAuthentication):

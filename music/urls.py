@@ -182,3 +182,11 @@ path(
 
 
 ]
+
+
+from .artist_workspace import artist_catalog
+
+urlpatterns += [
+    path("artist/workspace/<str:kind>/", artist_catalog),
+    path("artist/workspace/<str:kind>/<int:pk>/", artist_catalog),
+]

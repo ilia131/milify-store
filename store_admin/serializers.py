@@ -88,6 +88,11 @@ class Product(serializers.ModelSerializer):
                   "weight_grams", "dimensions_cm", "active", "state", "created_at", "updated_at")
         read_only_fields = ("active", "state")
 
+    def validate_category(self, category):
+        if not category.active:
+            raise serializers.ValidationError("دسته‌بندی غیرفعال است.")
+        return category
+
     def validate(self, data):
         if self.instance and data.get("store", self.instance.store).pk != self.instance.store_id:
             raise serializers.ValidationError({"store": "Product ownership cannot be reassigned."})

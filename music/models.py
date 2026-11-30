@@ -225,6 +225,11 @@ class TrackArtist(models.Model):
         ("main", "Main Artist"),
         ("feature", "Featured Artist"),
         ("producer", "Producer"),
+        ("vocalist", "Vocalist"),
+        ("composer", "Composer"),
+        ("lyricist", "Lyricist"),
+        ("arranger", "Arranger"),
+        ("musician", "Musician"),
     ]
 
     track = models.ForeignKey(

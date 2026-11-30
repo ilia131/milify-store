@@ -12,6 +12,7 @@ from subscriptions.models import Wallet
 
 from .checkout import allocation, history
 from .models import ReturnRequest, RevenueEntry, Shipment, Variant
+from .notifications import notify
 from .services import locked_order, record_revenue, wallet_entry
 
 CLOSED = ("REJECTED", "CANCELLED")
@@ -38,6 +39,7 @@ def request_return(actor, shipment_id, lines, **fields):
     request = ReturnRequest.objects.create(shipment=shipment, lines=lines, **fields)
     history(order, actor, "", "REQUESTED", shipment=shipment, note=f"Return {request.pk}")
     audit(actor, "merch_return_requested", request)
+    notify(shipment.store.artist, "درخواست مرجوعی ثبت شد", "وضعیت مرجوعی در جزئیات سفارش قابل مشاهده است.")
     return request
 
 

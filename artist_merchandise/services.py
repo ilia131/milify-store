@@ -198,6 +198,8 @@ def pay_wallet(user, pk):
 
 
 def finalize_paid_order(order, lines, variants, audit_action):
+    from .notifications import notify
+
     percent = order.platform_percent
     if percent is None:
         percent = commission_percent(timezone.now())
@@ -206,8 +208,12 @@ def finalize_paid_order(order, lines, variants, audit_action):
         variant = variants[line.variant_id]
         if variant.stock < line.quantity:
             raise ValidationError("SKU is no longer available.")
+        before = snapshot_variant(variant)
         variant.stock -= line.quantity
         variant.save(update_fields=["stock"])
+        record_variant(order.user, variant, before, reset_approval=False)
+        if variant.stock == 0:
+            notify(line.shipment.store.artist, "تنوع محصول ناموجود شد", line.product_title)
         gross = line.selling_price * line.quantity
         cost = line.cost_price * line.quantity
         profit = gross - cost
@@ -221,6 +227,8 @@ def finalize_paid_order(order, lines, variants, audit_action):
     order.state = "PAID"
     order.save(update_fields=["payment", "state"])
     order.shipments.update(state="PAID")
+    for shipment in order.shipments.select_related("store__artist"):
+        notify(shipment.store.artist, "سفارش جدید پرداخت شد", "جزئیات سفارش در پنل فروشگاه قابل مشاهده است.")
     history(order, order.user, "RESERVED", "PAID")
     audit(order.user, audit_action, order)
     return order
@@ -243,6 +251,8 @@ def prepare_external(user, pk, provider):
 
 @transaction.atomic
 def cancel(user, pk):
+    from .notifications import notify
+
     order = locked_order(user, pk)
     if order.state == "CANCELLED":
         return order
@@ -257,6 +267,8 @@ def cancel(user, pk):
     if order.payment_id:
         Payment.objects.filter(pk=order.payment_id, status="PENDING").update(status="CANCELLED")
     audit(user, "merch_cancel", order)
+    for shipment in order.shipments.select_related("store__artist"):
+        notify(shipment.store.artist, "سفارش لغو شد", "جزئیات سفارش در پنل فروشگاه قابل مشاهده است.")
     return order
 
 

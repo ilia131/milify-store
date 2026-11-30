@@ -219,6 +219,9 @@ class Products(Edit):
         product.active = state == "APPROVED"
         product.save(update_fields=["state", "active", "updated_at"])
         audit(request.user, "store_admin_publish_" + state.lower(), product)
+        if state in {"APPROVED", "REJECTED"}:
+            from artist_merchandise.notifications import notify
+            notify(product.store.artist, "محصول تأیید شد" if state == "APPROVED" else "محصول رد شد", product.title)
         return Response(self.get_serializer(product).data)
 
 
@@ -279,7 +282,8 @@ class Orders(Read):
         if self.action != "list":
             qs = qs.prefetch_related("shipments__lines")
         params = self.request.query_params
-        for field, name in (("user_id", "user"), ("shipments__store_id", "store"), ("shipments__store__artist_id", "artist")):
+        for field, name in (("user_id", "user"), ("shipments__store_id", "store"), ("shipments__store__artist_id", "artist"),
+                            ("shipments__lines__variant__product_id", "product")):
             if params.get(name):
                 value = serializers.IntegerField(min_value=1).run_validation(params[name])
                 qs = qs.filter(pk__in=m.Order.objects.filter(**{field: value}).values("pk"))
