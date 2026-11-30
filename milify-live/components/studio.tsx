@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Radio, Copy, Camera } from "lucide-react";
 import { StudioChat } from "./studio-chat";
+import { BrowserCamera } from "./camera";
 import { api } from "@/lib/client";
 import { categories } from "@/lib/catalog";
 type Stage =
@@ -14,7 +15,7 @@ const labels: Record<Stage, string> = {
   ending: "در حال پایان",
   error: "خطا",
 };
-export function StreamStudio({ demo }: { demo: boolean }) {
+export function StreamStudio({ demo, whipOrigin }: { demo: boolean; whipOrigin?: string }) {
   const [stage, set] = useState<Stage>("offline"),
     [id, identify] = useState(""),
     [key, setKey] = useState(""),
@@ -188,6 +189,7 @@ export function StreamStudio({ demo }: { demo: boolean }) {
           <p role="status">{msg}</p>
         </section>
       </div>
+      <BrowserCamera origin={whipOrigin} id={id} streamKey={key} active={["connecting", "live"].includes(stage)} />
       <StudioChat id={id} demo={demo} />
     </>
   );

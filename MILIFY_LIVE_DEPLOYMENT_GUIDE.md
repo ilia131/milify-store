@@ -22,3 +22,9 @@ npm start
 ```
 
 Run the media service from milify-live/streaming with docker compose config followed by docker compose up -d --build. Schedule python manage.py send_live_reminders every minute. Monitor failed lifecycle callbacks and review viewer counts after media-server interruption. Before public launch, verify TLS, cookie refresh, Redis fan-out, reconnect behavior, and authorization with staging OBS and multiple browser clients. Recording requires dedicated storage and retention policy. WebRTC, transcoding and private video authorization require additional configuration and implementation.
+
+## Browser camera pilot
+
+The studio can preview camera and microphone over HTTPS. Setting the frontend runtime variable LIVE_WHIP_ORIGIN enables the publish action for an active session. Use an HTTPS WHIP endpoint controlled by Milify. Proxy POST and DELETE to MediaMTX WebRTC with auth headers and allow the frontend origin, including access to the Location response header. Configure ICE candidates and a reachable UDP port or TURN. Keep MediaMTX HTTP authorization and the Django lifecycle hook enabled. The studio continues to rely on Django's confirmed lifecycle state.
+
+The stock deployment leaves WebRTC disabled. Validate candidate reachability, authenticated publish, H.264 and Opus playback compatibility, and stopping on Android and iOS before turning the pilot on. The existing MPEG-TS HLS profile requires a compatible audio pipeline for WebRTC sources. Use a separately validated fMP4 HLS profile or transcode audio to AAC where needed.
