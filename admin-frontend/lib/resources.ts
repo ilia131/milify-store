@@ -1,24 +1,27 @@
-export type Field = {key:string; label:string; kind?:"email"|"password"|"number"|"textarea"|"checkbox"|"file"|"json"|"datetime-local"; required?:boolean; createOnly?:boolean};
+export type Field = {key:string; label:string; kind?:"email"|"password"|"number"|"textarea"|"checkbox"|"file"|"json"|"datetime-local"|"entity"|"choice"; entity?:string; purpose?:string; options?:Record<string,string>; required?:boolean; createOnly?:boolean};
 export type Resource = { title:string; capability:string; columns:string[]; fields?:Field[]; createOnly?:boolean };
 const field = (key:string,label:string,kind?:Field["kind"],required=false,createOnly=false):Field=>({key,label,kind,required,createOnly});
 const text = (key:string,label:string,required=true)=>field(key,label,undefined,required);
 const number = (key:string,label:string,required=true,createOnly=false)=>field(key,label,"number",required,createOnly);
+const entity = (key:string,label:string,target:string,createOnly=false,purpose?:string):Field =>
+  ({key,label,kind:"entity",entity:target,required:true,createOnly,purpose});
 const checkbox = (key:string,label:string)=>field(key,label,"checkbox");
 const file = (key:string,label:string, required=false)=>field(key,label,"file",required);
 
 export const sections:Record<string,Resource> = {
+  "artist-payouts":{title:"مدیریت تسویه هنرمندان", capability:"artist_payouts", columns:[]},
   orders:{title:"سفارش‌ها",capability:"orders",columns:["id","customer","item_count","total","payment_status","state","created_at"]},
   products:{title:"محصولات",capability:"catalog",columns:["title","artist","category","state","active","updated_at"],fields:[
-    number("store","شناسه فروشگاه",true,true),text("category","کد دسته‌بندی"),text("title","نام محصول"),
+    entity("store","فروشگاه","stores",true),entity("category","دسته‌بندی","categories"),text("title","نام محصول"),
     text("slug","نشانی کوتاه"),field("description","توضیحات","textarea"),number("weight_grams","وزن (گرم)",false),
     field("specifications","مشخصات (JSON)","json"),field("dimensions_cm","ابعاد (JSON)","json"),
   ]},
   artists:{title:"هنرمندان",capability:"catalog",columns:["artistname","user","store_id","created_at"],fields:[
-    number("user","شناسه حساب کاربر",true,true),text("artistname","نام هنری"),field("bio","معرفی","textarea"),
+    entity("user","حساب کاربر","users",true),text("artistname","نام هنری"),field("bio","معرفی","textarea"),
     file("profile_pic","تصویر پروفایل"),file("background","تصویر کاور"),text("youtube_embed","لینک ویدئو",false),
   ]},
   stores:{title:"فروشگاه‌های هنرمندان",capability:"catalog",columns:["name","artist","active","shipping_price"],fields:[
-    number("artist","شناسه هنرمند",true,true),text("name","نام فروشگاه"),field("description","توضیحات","textarea"),
+    entity("artist","هنرمند","artists",true,"store-owner"),text("name","نام فروشگاه"),field("description","توضیحات","textarea"),
     file("logo","نشان فروشگاه"),file("banner","بنر"),checkbox("active","فعال"),number("shipping_price","هزینه ارسال"),
     number("packaging_price","هزینه بسته‌بندی"),text("shipping_method","روش ارسال"),
   ]},
@@ -34,16 +37,16 @@ export const sections:Record<string,Resource> = {
   payments:{title:"پرداخت‌ها",capability:"finance",columns:["id","order","purpose","status","amount","ref_id","paid_at"]},
   finance:{title:"امور مالی",capability:"finance",columns:["artist","order","kind","gross","platform_share","artist_share","settlement_status","created_at"]},
   variants:{title:"تنوع و موجودی",capability:"catalog",columns:["sku","product","stock","selling_price","active"],fields:[
-    number("product","شناسه محصول",true,true),text("sku","شناسه SKU"),number("stock","موجودی"),
+    entity("product","محصول","products",true),text("sku","شناسه SKU"),number("stock","موجودی"),
     number("original_price","قیمت اصلی"),number("selling_price","قیمت فروش"),number("cost_price","بهای تمام‌شده"),
     number("artist_estimated_profit","سود برآوردی هنرمند"),number("purchase_limit","محدودیت خرید"),
     field("attributes","سایز، رنگ و سایر ویژگی‌ها (JSON)","json"),checkbox("active","تنوع فعال"),
   ]},
   images:{title:"تصاویر محصولات",capability:"catalog",columns:["id","product","position"],fields:[
-    number("product","شناسه محصول",true,true),file("image","تصویر",true),number("position","ترتیب نمایش"),
+    entity("product","محصول","products",true),file("image","تصویر",true),number("position","ترتیب نمایش"),
   ]},
   seo:{title:"سئوی فروشگاه",capability:"settings",columns:["title","page_type","object_id","is_indexable","is_active"],fields:[
-    text("page_type","نوع صفحه (STORE_PRODUCT، STORE_CATEGORY یا STORE_ARTIST)"),text("object_id","شناسهٔ صفحه"),
+    {key:"page_type",label:"نوع صفحه",kind:"choice",required:true,options:{STORE_PRODUCT:"محصول",STORE_CATEGORY:"دسته‌بندی",STORE_ARTIST:"فروشگاه هنرمند"}},entity("object_id","صفحهٔ مرتبط","dynamic"),
     text("slug","شناسهٔ یکتای سئو"),text("title","عنوان"),field("description","توضیحات","textarea"),
     text("canonical_url","نشانی Canonical",false),text("robots","دستور خزنده",false),
     checkbox("is_indexable","قابل ایندکس"),checkbox("is_active","فعال"),

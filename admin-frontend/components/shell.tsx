@@ -10,13 +10,14 @@ import {AdminError,api,type Session} from "../lib/api";
 import {sections} from "../lib/resources";
 import {Alert,Loading,useData} from "./data";
 import {Dashboard} from "./dashboard";
+import Payouts from "./Payouts";
 import {ResourceDetail,ResourceList} from "./resource";
 
 const nav = [
   ["dashboard","داشبورد",LayoutDashboard],["orders","سفارش‌ها",Package],["products","محصولات",Box],
   ["artists","هنرمندان",Mic2],["stores","فروشگاه‌های هنرمندان",Store],["users","کاربران",UserRound],
   ["categories","دسته‌بندی‌ها",Box],["shipping","ارسال",Truck],["returns","مرجوعی‌ها",RotateCcw],
-  ["payments","پرداخت‌ها",CreditCard],["finance","امور مالی",ChartNoAxesColumnIncreasing],["settings","تنظیمات",Settings],
+  ["artist-payouts","مدیریت تسویه هنرمندان",CreditCard],["payments","پرداخت‌ها",CreditCard],["finance","امور مالی",ChartNoAxesColumnIncreasing],["settings","تنظیمات",Settings],
 ] as const;
 
 function Login({onLogin}:{onLogin:()=>void}){
@@ -126,7 +127,7 @@ export function AdminShell({section,id,query={}}:{section:string;id?:string;quer
         {section!=="dashboard"&&<><ArrowLeft size={13}/><Link href={`/${section}`}>{title}</Link></>}{id&&<><ArrowLeft size={13}/><span>جزئیات</span></>}</nav>
       {!allowed(section)?<Alert message="برای دسترسی به این بخش مجوز لازم است."/>:section==="dashboard"?<Dashboard/>:section==="settings"?
         <div className="grid gap-4"><ResourceList section="commissions" notify={setToast}/><ResourceList section="taxes" notify={setToast}/><ResourceList section="seo" notify={setToast}/></div>:
-        id?<ResourceDetail section={section} id={id} rights={rights} notify={setToast}/>:<ResourceList key={JSON.stringify(query)} section={section} filter={query} notify={setToast}/>}
+        section==="artist-payouts"?<Payouts id={id}/>:id?<ResourceDetail section={section} id={id} rights={rights} notify={setToast}/>:<ResourceList key={JSON.stringify(query)} section={section} filter={query} notify={setToast}/>}
     </main>
     {toast&&<div role="status" className="panel fixed bottom-4 left-4 z-50 max-w-[calc(100vw-2rem)] border-green-800 shadow-xl">{toast}</div>}
   </div>;

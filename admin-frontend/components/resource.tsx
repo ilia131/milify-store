@@ -5,6 +5,7 @@ import {ExternalLink, Plus, Search} from "lucide-react";
 import {api,type PageData,type RecordData} from "../lib/api";
 import {display,fa,labels,sections,states} from "../lib/resources";
 import {Alert,Loading,useData} from "./data";
+import EntityField from "./EntityField";
 import {Editor} from "./editor";
 
 function rowKey(row:RecordData){return String(row.id??row.code)}
@@ -32,7 +33,13 @@ export function ResourceList({section,base="",filter={},notify}:{section:string;
   const [after,setAfter]=useState("");
   const [before,setBefore]=useState("");
   const [ordering,setOrdering]=useState("");
+  const [artist,setArtist]=useState(filter.artist??"");
+  const [product,setProduct]=useState(filter.product??"");
   const params=new URLSearchParams({...filter,page:String(page),search:term});
+  if(section==="orders"){
+    if(artist)params.set("artist",artist);else params.delete("artist");
+    if(product)params.set("product",product);else params.delete("product");
+  }
   if(status)params.set("state",status);
   if(payment)params.set("payment",payment);
   if(after)params.set("after",after);
@@ -55,6 +62,8 @@ export function ResourceList({section,base="",filter={},notify}:{section:string;
         {(section==="orders"?["RESERVED","PAID","FAILED","CANCELLED","REFUNDED"]:["DRAFT","APPROVED","REJECTED"]).map(state=><option key={state} value={state}>{states[state]}</option>)}
       </select>}
       {section==="orders"&&<>
+        <EntityField kind="artists" label="هنرمند سفارش" value={artist} onChange={value=>{setArtist(value);setPage(1);}}/>
+        <EntityField kind="products" label="محصول سفارش" value={product} onChange={value=>{setProduct(value);setPage(1);}}/>
         <select aria-label="فیلتر پرداخت" className="control max-w-40" value={payment} onChange={event=>{setPayment(event.target.value);setPage(1)}}>
           <option value="">همه پرداخت‌ها</option>{["PENDING","SUCCESS","FAILED","CANCELLED"].map(state=><option key={state} value={state}>{states[state]}</option>)}</select>
         <label className="text-sm">از تاریخ<input type="date" className="control" value={after} onChange={event=>{setAfter(event.target.value);setPage(1)}}/></label>

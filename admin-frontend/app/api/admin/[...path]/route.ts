@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const resources = new Set(["users","artists","stores","categories","products","variants","images","orders","shipping","returns","payments","finance","commissions","taxes","seo"]);
-const actions = new Set(["addresses","publication","timeline","note","cancel","refund","transition","evidence","changes"]);
+const resources = new Set(["artist-payouts","lookup","users","artists","stores","categories","products","variants","images","orders","shipping","returns","payments","finance","commissions","taxes","seo"]);
+const actions = new Set(["receipt","addresses","publication","timeline","note","cancel","refund","transition","evidence","changes"]);
 const authPaths = new Set(["login","refresh","session","dashboard"]);
 const ACCESS = "milify_admin_access";
 const REFRESH = "milify_admin_refresh";

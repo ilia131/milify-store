@@ -1,8 +1,9 @@
 "use client";
 import {useRef,useState} from "react";
-import {useForm} from "react-hook-form";
+import {useForm,useWatch} from "react-hook-form";
 import {z} from "zod";
 import {AdminError,api,type RecordData} from "../lib/api";
+import EntityField from "./EntityField";
 import type {Field} from "../lib/resources";
 
 export function Editor({path,row,fields,onSaved,prefill={}}:{
@@ -15,6 +16,7 @@ export function Editor({path,row,fields,onSaved,prefill={}}:{
     const raw=row?.[field.key]??prefill[field.key];
     return [field.key,field.kind==="file"?undefined:field.kind==="json"?JSON.stringify(raw??{}):raw??(field.kind==="checkbox"?false:"")];
   }))});
+  const current = useWatch({control:form.control});
   const submit = form.handleSubmit(async values=>{
     if(busy.current)return;
     busy.current=true;
@@ -61,6 +63,16 @@ export function Editor({path,row,fields,onSaved,prefill={}}:{
     {shown.map(field=>{
       const props=form.register(field.key);
       const invalid=form.formState.errors[field.key];
+      if(field.kind==="entity") {
+        const kind=field.entity==="dynamic"?{STORE_PRODUCT:"products",STORE_CATEGORY:"categories",STORE_ARTIST:"stores"}[String(current.page_type) as "STORE_PRODUCT"|"STORE_CATEGORY"|"STORE_ARTIST"]:field.entity;
+        return <div key={field.key}>{kind?<EntityField kind={kind} label={field.label} purpose={field.purpose} value={current[field.key]}
+          onChange={value=>form.setValue(field.key,value,{shouldValidate:true})}/>:<p>ابتدا نوع صفحه را انتخاب کنید.</p>}
+          {invalid&&<p role="alert">{String(invalid.message)}</p>}</div>;
+      }
+      if(field.kind==="choice")return <label key={field.key}>{field.label}<select {...props} className="control" onChange={event=>{
+        void props.onChange(event);if(field.key==="page_type")form.setValue("object_id","");
+      }}><option value="">انتخاب کنید</option>{Object.entries(field.options??{}).map(([value,label])=>
+        <option key={value} value={value}>{label}</option>)}</select></label>;
       return <label key={field.key} className={field.kind==="textarea"?"md:col-span-2":""}>
         <span className="mb-1 block text-sm">{field.label}</span>
         {field.kind==="textarea"||field.kind==="json"?
