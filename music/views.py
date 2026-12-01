@@ -1262,3 +1262,39 @@ class ArtistAlbumsView(APIView):
         serializer = Album2Serializer(albums, many=True)
 
         return Response(serializer.data)
+
+class SongStreamView(APIView):
+    permission_classes = []
+
+    def get(self, request, unique_id):
+        from django.http import HttpResponse
+        from django.utils.http import content_disposition_header
+        from urllib.parse import quote
+        from subscriptions.access import song_subscription_access
+
+        song = get_object_or_404(Songs, unique_id=unique_id)
+
+        access = song_subscription_access(song, request.user)
+        if not access["can_play"]:
+            return HttpResponse("Subscription required.", status=403)
+
+        if not song.track:
+            return HttpResponse("Track not found.", status=404)
+
+        name = song.track.name
+        if not name or name.startswith("/") or ".." in name.split("/"):
+            return HttpResponse("Invalid file path.", status=403)
+
+        storage = song.track.storage
+        if not storage.exists(name):
+            return HttpResponse("Track file not found.", status=404)
+
+        response = HttpResponse(status=200)
+        response["Content-Type"] = "audio/mpeg"
+        response["X-Accel-Redirect"] = "/_protected_media/" + quote(name, safe="/")
+        response["Content-Disposition"] = content_disposition_header(
+            True, name.rsplit("/", 1)[-1]
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Accel-Buffering"] = "no"
+        return response

@@ -123,6 +123,7 @@ class MarketplaceTests(TransactionTestCase):
         self.assertEqual(self.client.patch(f"{path}{result.data['id']}/variants/{variant.pk}/", {"stock": 3}).status_code, 200)
         self.assertEqual(VariantChange.objects.filter(variant=variant).count(), 2)
 
+    @override_settings(ZIBAL_MERCHANT="", ZIBAL_CALLBACK_URL="")
     def test_reservation_idempotency_expiry_and_bank_deferred(self):
         key = uuid4()
         order = self.make_order(key=key)

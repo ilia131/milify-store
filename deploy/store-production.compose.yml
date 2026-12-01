@@ -1,0 +1,108 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: milify-store-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-milify}
+      POSTGRES_USER: ${POSTGRES_USER:-milify_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - milify_store_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - milify_store_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: milify-store-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - milify_store_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - milify_store_network
+
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: milify-store-backend
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_URL: redis://redis:6379/1
+      DJANGO_TRUST_PROXY: "true"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - /var/www/milify-storage/media:/app/media
+      - /var/www/milify-storage/protected:/app/protected_media
+      - /var/www/milify-storage/static:/app/staticfiles
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - milify_store_network
+
+  store:
+    build:
+      context: ../store-frontend
+      dockerfile: Dockerfile
+    container_name: milify-store-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOSTNAME: 0.0.0.0
+      MILIFY_API_ORIGIN: http://backend:8000
+      STORE_ORIGIN: https://store.milify.ir
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const s=require('net').connect(3001,'127.0.0.1',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - milify_store_network
+
+networks:
+  milify_store_network:
+    driver: bridge
+
+volumes:
+  milify_store_postgres_data:
+  milify_store_redis_data:

@@ -3,8 +3,10 @@ authMethod: http
 authHTTPAddress: http://backend:8000/api/broadcast-media-auth/
 rtsp: false
 srt: false
-webrtc: false
-hlsVariant: mpegts
+webrtc: true
+webrtcAdditionalHosts: [82.152.197.12]
+webrtcAllowOrigins: [https://stream.milify.ir]
+hlsVariant: fmp4
 hlsAllowOrigins: []
 hlsSegmentCount: 4
 pathDefaults:

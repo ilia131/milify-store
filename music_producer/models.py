@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.core.files.storage import storages
 
 
 class ProducerProfile(models.Model):
@@ -203,7 +204,8 @@ class BeatLicense(models.Model):
     )
 
     audio_file = models.FileField(
-        upload_to="beats/files/"
+        upload_to="beats/files/",
+        storage=storages["private_tracks"]
     )
 
     commercial_use = models.BooleanField(

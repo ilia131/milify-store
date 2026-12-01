@@ -65,407 +65,41 @@ from .models import BeatPurchase
 
 
 class StreamPurchasedBeatView(APIView):
-
-    permission_classes = [
-        IsAuthenticated,
-    ]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request, purchase_id):
-
-        # =====================================================
-        # GET PURCHASE
-        # =====================================================
+        import mimetypes
+        from urllib.parse import quote
+        from django.http import HttpResponse
 
         try:
-
-            purchase = (
-                BeatPurchase.objects
-                .select_related(
-                    "beat",
-                    "license",
-                )
-                .get(
-                    id=purchase_id,
-                    user=request.user,
-                    status="COMPLETED",
-                )
-            )
-
+            purchase = BeatPurchase.objects.select_related(
+                "beat", "license"
+            ).get(id=purchase_id, user=request.user, status="COMPLETED")
         except BeatPurchase.DoesNotExist:
-
-            return HttpResponse(
-                "Purchase not found.",
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        # =====================================================
-        # LICENSE
-        # =====================================================
+            return HttpResponse("Purchase not found.", status=404)
 
         license_obj = purchase.license
-
-        if license_obj is None:
-
-            return HttpResponse(
-                "License not found.",
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        # =====================================================
-        # AUDIO FILE
-        # =====================================================
-
-        if not license_obj.audio_file:
-
-            return HttpResponse(
-                "Audio file not found.",
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        # =====================================================
-        # LOCAL FILE PATH
-        # =====================================================
-
-        try:
-
-            path = license_obj.audio_file.path
-
-        except NotImplementedError:
-            response = HttpResponseRedirect(storages["private_tracks"].url(license_obj.audio_file.name))
-            response["Cache-Control"] = "private, no-store"
-            return response
-
-        except (ValueError, AttributeError):
-
-            return HttpResponse(
-                "Audio file is not available locally.",
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        # =====================================================
-        # SECURITY
-        # =====================================================
-
-        media_root = os.path.abspath(
-            str(
-                license_obj.audio_file.storage.location
-            )
-        )
-
-        path = os.path.abspath(
-            path
-        )
-
-        # Prevent path traversal
-        if not path.startswith(
-            media_root + os.sep
-        ):
-
-            return HttpResponse(
-                "Invalid audio path.",
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        # =====================================================
-        # FILE EXISTS
-        # =====================================================
-
-        if not os.path.isfile(path):
-
-            return HttpResponse(
-                "Audio file not found.",
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        # =====================================================
-        # FILE SIZE
-        # =====================================================
-
-        file_size = os.path.getsize(
-            path
-        )
-
-        if file_size <= 0:
-
-            return HttpResponse(
-                "Audio file is empty.",
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        # =====================================================
-        # CONTENT TYPE
-        # =====================================================
-
-        content_type = (
-            "audio/mpeg"
-        )
-
-        extension = (
-            os.path.splitext(path)[1]
-            .lower()
-        )
-
-        if extension == ".wav":
-            content_type = "audio/wav"
-
-        elif extension == ".ogg":
-            content_type = "audio/ogg"
-
-        elif extension == ".flac":
-            content_type = "audio/flac"
-
-        elif extension == ".m4a":
-            content_type = "audio/mp4"
-
-        # =====================================================
-        # RANGE HEADER
-        # =====================================================
-
-        range_header = request.headers.get(
-            "Range"
-        )
-
-        # =====================================================
-        # NO RANGE
-        # =====================================================
-
-        if not range_header:
-
-            audio_file = open(
-                path,
-                "rb",
-            )
-
-            response = StreamingHttpResponse(
-                audio_file,
-                status=status.HTTP_200_OK,
-                content_type=content_type,
-            )
-
-            response["Content-Length"] = str(
-                file_size
-            )
-
-            response["Accept-Ranges"] = "bytes"
-
-            response["Content-Disposition"] = (
-                f'inline; filename="{os.path.basename(path)}"'
-            )
-
-            response["Cache-Control"] = (
-                "private, no-store"
-            )
-
-            return response
-
-        # =====================================================
-        # PARSE RANGE
-        # =====================================================
-
-        range_match = re.match(
-            r"^bytes=(\d*)-(\d*)$",
-            range_header.strip(),
-        )
-
-        if not range_match:
-
-            response = HttpResponse(
-                status=(
-                    status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE
-                )
-            )
-
-            response["Content-Range"] = (
-                f"bytes */{file_size}"
-            )
-
-            return response
-
-        start_str = (
-            range_match.group(1)
-        )
-
-        end_str = (
-            range_match.group(2)
-        )
-
-        # =====================================================
-        # RANGE: bytes=-500
-        # =====================================================
-
-        if not start_str:
-
-            if not end_str:
-
-                response = HttpResponse(
-                    status=(
-                        status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE
-                    )
-                )
-
-                response["Content-Range"] = (
-                    f"bytes */{file_size}"
-                )
-
-                return response
-
-            suffix_length = int(
-                end_str
-            )
-
-            if suffix_length <= 0:
-
-                response = HttpResponse(
-                    status=(
-                        status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE
-                    )
-                )
-
-                response["Content-Range"] = (
-                    f"bytes */{file_size}"
-                )
-
-                return response
-
-            suffix_length = min(
-                suffix_length,
-                file_size,
-            )
-
-            start = (
-                file_size -
-                suffix_length
-            )
-
-            end = (
-                file_size -
-                1
-            )
-
-        # =====================================================
-        # RANGE: bytes=100-
-        # =====================================================
-
-        else:
-
-            start = int(
-                start_str
-            )
-
-            if start >= file_size:
-
-                response = HttpResponse(
-                    status=(
-                        status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE
-                    )
-                )
-
-                response["Content-Range"] = (
-                    f"bytes */{file_size}"
-                )
-
-                return response
-
-            # =================================================
-            # END
-            # =================================================
-
-            if end_str:
-
-                end = int(
-                    end_str
-                )
-
-            else:
-
-                end = (
-                    file_size -
-                    1
-                )
-
-            # =================================================
-            # CLAMP END
-            # =================================================
-
-            end = min(
-                end,
-                file_size - 1,
-            )
-
-        # =====================================================
-        # VALIDATE RANGE
-        # =====================================================
-
-        if start < 0 or start > end:
-
-            response = HttpResponse(
-                status=(
-                    status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE
-                )
-            )
-
-            response["Content-Range"] = (
-                f"bytes */{file_size}"
-            )
-
-            return response
-
-        # =====================================================
-        # CONTENT LENGTH
-        # =====================================================
-
-        content_length = (
-            end -
-            start +
-            1
-        )
-
-        # =====================================================
-        # OPEN FILE
-        # =====================================================
-
-        audio_file = open(
-            path,
-            "rb",
-        )
-
-        audio_file.seek(
-            start
-        )
-
-        # =====================================================
-        # PARTIAL RESPONSE
-        # =====================================================
-
-        response = StreamingHttpResponse(
-            audio_file,
-            status=status.HTTP_206_PARTIAL_CONTENT,
-            content_type=content_type,
-        )
-
-        response["Content-Length"] = str(
-            content_length
-        )
-
-        response["Content-Range"] = (
-            f"bytes {start}-{end}/{file_size}"
-        )
-
+        if not license_obj or not license_obj.audio_file:
+            return HttpResponse("Audio file not found.", status=404)
+
+        name = license_obj.audio_file.name
+        if not name or name.startswith("/") or ".." in name.split("/"):
+            return HttpResponse("Invalid audio path.", status=403)
+
+        storage = license_obj.audio_file.storage
+        if not storage.exists(name):
+            return HttpResponse("Audio file not found.", status=404)
+
+        filename = name.rsplit("/", 1)[-1]
+        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        response = HttpResponse(status=200, content_type=content_type)
+        response["X-Accel-Redirect"] = "/_protected_media/" + quote(name, safe="/")
+        response["Content-Disposition"] = f'inline; filename="{filename}"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Accel-Buffering"] = "no"
         response["Accept-Ranges"] = "bytes"
-
-        response["Content-Disposition"] = (
-            f'inline; filename="{os.path.basename(path)}"'
-        )
-
-        response["Cache-Control"] = (
-            "private, no-store"
-        )
-
         return response
-# =========================================================
-# BEATS
-# =========================================================
-
 
 class BeatListView(generics.ListAPIView):
 
@@ -1142,74 +776,28 @@ class MyBeatPurchasesView(generics.ListAPIView):
         
 
 class DownloadBeatView(APIView):
+    permission_classes = [IsAuthenticated]
 
-    permission_classes = [
-        IsAuthenticated
-    ]
-
-    def get(
-        self,
-        request,
-        purchase_id,
-    ):
+    def get(self, request, purchase_id):
+        from django.urls import reverse
+        from rest_framework.response import Response
 
         try:
-
-            purchase = (
-                BeatPurchase.objects
-                .select_related(
-                    "license",
-                    "beat",
-                )
-                .get(
-                    id=purchase_id,
-                    user=request.user,
-                    status="COMPLETED",
-                )
-            )
-
+            purchase = BeatPurchase.objects.select_related(
+                "license", "beat"
+            ).get(id=purchase_id, user=request.user, status="COMPLETED")
         except BeatPurchase.DoesNotExist:
+            return Response({"detail": "خرید پیدا نشد."}, status=404)
 
-            return Response(
-                {
-                    "detail": "خرید پیدا نشد."
-                },
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        if not purchase.license or not purchase.license.audio_file:
+            return Response({"detail": "فایل این لایسنس موجود نیست."}, status=404)
 
-
-        if not purchase.license:
-
-            return Response(
-                {
-                    "detail": "لایسنس خریداری‌شده پیدا نشد."
-                },
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-
-        if not purchase.license.audio_file:
-
-            return Response(
-                {
-                    "detail": "فایل این لایسنس موجود نیست."
-                },
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-
-        return Response(
-            {
-                "beat": purchase.beat.title,
-
-                "license": (
-                    purchase.license.name
-                ),
-
-                "audio_file": (
-                    request.build_absolute_uri(
-                        storages["private_tracks"].url(purchase.license.audio_file.name)
-                    )
-                ),
-            }
+        url = request.build_absolute_uri(
+            reverse("stream-purchased-beat", kwargs={"purchase_id": purchase.id})
         )
+        return Response({
+            "beat": purchase.beat.title,
+            "license": purchase.license.name,
+            "audio_file": url,
+        })
+

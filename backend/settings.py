@@ -46,7 +46,7 @@ if PRODUCTION:
     if frontend.scheme != "https" or not frontend.hostname or frontend.path:
         raise ImproperlyConfigured("Set DJANGO_FRONTEND_URL to an HTTPS origin")
 
-SECURE_SSL_REDIRECT = PRODUCTION
+SECURE_SSL_REDIRECT = PRODUCTION and os.getenv("DJANGO_SECURE_SSL_REDIRECT", "true").lower() == "true"
 SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "31536000")) if PRODUCTION else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = PRODUCTION
 SECURE_HSTS_PRELOAD = PRODUCTION
@@ -257,31 +257,31 @@ AUTH_COOKIE = 'access'
  
 
 
-DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
+# Local filesystem storage.
+# Public uploads are served directly by Nginx.
+# Private audio is served only through authorized X-Accel-Redirect endpoints.
 
 AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID")
-
 AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY")
-
 AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME", "")
 AWS_S3_REGION_NAME = "ir-thr-at1"
-
 AWS_S3_ENDPOINT_URL = "https://s3.ir-thr-at1.arvanstorage.ir"
 AWS_S3_SIGNATURE_VERSION = "s3v4"
-
 AWS_S3_ADDRESSING_STYLE = "virtual"
 AWS_QUERYSTRING_AUTH = False
 
 STORAGES = {
-    "private_tracks": {
-        "BACKEND": "storages.backends.s3.S3Storage",
-        "OPTIONS": {"querystring_auth": True, "querystring_expire": 900},
-    },
     "default": {
-        "BACKEND": "storages.backends.s3.S3Storage",
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "private_tracks": {
+        "BACKEND": "backend.storage.PrivateFileSystemStorage",
+        "OPTIONS": {
+            "location": BASE_DIR / "protected_media",
+        },
     },
     "staticfiles": {
-        "BACKEND": "storages.backends.s3.S3Storage",
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
 
@@ -360,7 +360,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 
  
 MEDIA_ROOT = BASE_DIR / 'media'
-MEDIA_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.s3.ir-thr-at1.arvanstorage.ir/"
+MEDIA_URL = "/media/"
  
 
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"

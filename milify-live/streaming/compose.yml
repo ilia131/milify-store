@@ -1,12 +1,25 @@
 services:
   live-media:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: milify-live-media
     environment:
-      MTX_AUTHHTTPADDRESS: ${LIVE_MEDIA_AUTH_URL:?}
-      LIVE_MEDIA_EVENT_URL: ${LIVE_MEDIA_EVENT_URL:?}
-      LIVE_MEDIA_HOOK_TOKEN: ${LIVE_MEDIA_HOOK_TOKEN:?}
-      MTX_HLSALLOWORIGINS: ${LIVE_WEB_ORIGIN:?}
+      MTX_AUTHHTTPADDRESS: ${LIVE_MEDIA_AUTH_URL:?LIVE_MEDIA_AUTH_URL is required}
+      LIVE_MEDIA_AUTH_URL: ${LIVE_MEDIA_AUTH_URL:?LIVE_MEDIA_AUTH_URL is required}
+      LIVE_MEDIA_EVENT_URL: ${LIVE_MEDIA_EVENT_URL:?LIVE_MEDIA_EVENT_URL is required}
+      LIVE_MEDIA_HOOK_TOKEN: ${LIVE_MEDIA_HOOK_TOKEN:?LIVE_MEDIA_HOOK_TOKEN is required}
+      MTX_HLSALLOWORIGINS: ${LIVE_WEB_ORIGIN:?LIVE_WEB_ORIGIN is required}
     ports:
       - "127.0.0.1:1935:1935"
       - "127.0.0.1:8888:8888"
+      - "127.0.0.1:8889:8889"
+      - "8189:8189/udp"
+    networks:
+      - milify-network
     restart: unless-stopped
+
+networks:
+  milify-network:
+    external: true
+    name: deploy_milify_store_network

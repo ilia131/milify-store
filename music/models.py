@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.files.storage import storages
 from django.conf import settings
 import uuid
 from django.utils import timezone
@@ -90,7 +91,7 @@ class Songs(models.Model):
         decimal_places=2,
         default=0
     )
-    track = models.FileField(upload_to='music/', blank=True, null=True)
+    track = models.FileField(upload_to='music/', storage=storages['private_tracks'], blank=True, null=True)
     unique_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     plays_last_24h = models.IntegerField(default=0)
     

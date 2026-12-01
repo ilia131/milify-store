@@ -54,7 +54,7 @@ export function AuthForm({
                 ? "users/"
                 : reset
                   ? "users/reset_password/"
-                  : "live/login/",
+                  : "jwt/create/",
               "POST",
               data,
             );

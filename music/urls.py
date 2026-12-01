@@ -1,5 +1,5 @@
 from django.urls import path , include
-from .views import SongPlayerView, SongListenView
+from .views import SongPlayerView, SongListenView, SongStreamView
 from .views import ( fresh_tracks , trending_tracks_view, trending_tracks ,
 PopularAlbumsView   , AlbumSearchView , ExploreShortVideoView ,
 ShortVideoDetailView , ArtistAlbumCreateView , ArtistSongCreateView , ArtistShortCreateView , ArtistAlbumListView ,
@@ -135,6 +135,7 @@ path(
     path("songs/liked/status/", LikedStatusView.as_view()),
 
     path("player/<uuid:unique_id>/", SongPlayerView.as_view(), name="song-player"),
+    path("player/<uuid:unique_id>/stream/", SongStreamView.as_view(), name="song-stream"),
     path("player/<uuid:unique_id>/listen/", SongListenView.as_view(), name="song-listen"),
     path("fresh-tracks/", fresh_tracks),
     path("trending/", trending_tracks),

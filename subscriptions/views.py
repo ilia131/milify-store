@@ -940,7 +940,7 @@ class SongSubscriptionAccessView(APIView):
         )
 
         access = song_subscription_access(song, request.user)
-        if access["can_play"] and access["requires_subscription"]:
+        if access["can_play"]:
             access["track_url"] = playable_track_url(song, request, access)
         response = Response(access)
         response["Cache-Control"] = "private, no-store"

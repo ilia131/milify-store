@@ -1,5 +1,5 @@
 export type LiveUser = { id: number; username: string; can_broadcast: boolean };
-type Session = { csrf: string; authenticated: boolean; user: LiveUser | null };
+type Session = { csrf: string; authenticated: boolean };
 
 async function session(signal?: AbortSignal): Promise<Session> {
   const response = await fetch("/api/live/session/", {
@@ -12,7 +12,7 @@ async function session(signal?: AbortSignal): Promise<Session> {
 let refreshing: Promise<boolean> | null = null;
 function refresh() {
   refreshing ??= session().then(async ({csrf}) => {
-    const response = await fetch("/api/live/refresh/", {
+    const response = await fetch("/api/jwt/refresh/", {
       method: "POST", cache: "no-store", credentials: "same-origin",
       headers: {"X-CSRFToken": csrf, "Content-Type": "application/json"},
       body: "{}",
@@ -24,9 +24,46 @@ function refresh() {
   return refreshing;
 }
 
-export async function currentUser(restore = true) {
-  const state = await session();
-  return state.authenticated ? state.user : restore && await refresh() ? (await session()).user : null;
+async function fetchCurrentProfile(): Promise<LiveUser | null> {
+  const response = await fetch("/api/permissions/profile/", {
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+
+  if (response.status === 401) return null;
+
+  if (!response.ok) {
+    throw Error("دریافت اطلاعات حساب ممکن نشد.");
+  }
+
+  const profile = await response.json();
+
+  if (
+    typeof profile.id !== "number" ||
+    typeof profile.username !== "string" ||
+    typeof profile.is_artist !== "boolean"
+  ) {
+    throw Error("ساختار اطلاعات حساب معتبر نیست.");
+  }
+
+  return {
+    id: profile.id,
+    username: profile.username,
+    can_broadcast: profile.is_artist === true,
+  };
+}
+
+export async function currentUser(restore = true): Promise<LiveUser | null> {
+  let state = await session();
+
+  if (!state.authenticated) {
+    if (!restore || !(await refresh())) return null;
+    state = await session();
+  }
+
+  if (!state.authenticated) return null;
+
+  return fetchCurrentProfile();
 }
 
 export async function api<T>(
@@ -43,13 +80,13 @@ export async function api<T>(
   };
   if(path === "logout/" && refreshing) await refreshing.catch(()=>false);
   let response = await send();
-  if (response.status === 401 && !["live/login/", "logout/"].includes(path)) {
+  if (response.status === 401 && !["jwt/create/", "logout/"].includes(path)) {
     if (await refresh()) response = await send();
     if (response.status === 401) window.dispatchEvent(new Event("milify:expired"));
   }
   if (!response.ok) {
     throw Error(response.status === 401 || response.status === 403
-      ? path === "live/login/" ? "ورود ممکن نشد. اطلاعات حساب را بررسی کنید." : "ورود یا مجوز دسترسی لازم است."
+      ? path === "jwt/create/" ? "ورود ممکن نشد. اطلاعات حساب را بررسی کنید." : "ورود یا مجوز دسترسی لازم است."
       : response.status === 429 ? "برای ارسال دوباره کمی صبر کنید." : "درخواست پذیرفته نشد.");
   }
   return response.status === 204 ? undefined as T : response.json();
