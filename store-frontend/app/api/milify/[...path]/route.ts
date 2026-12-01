@@ -1,5 +1,5 @@
 import { NextRequest,NextResponse } from "next/server";
-import { apiOrigin } from "@/lib/backend";
+import { apiOrigin, normalizePublicMediaUrls } from "@/lib/backend";
 export const runtime="nodejs";
 
 const read=/^(?:artist-merchandise(?:\/[0-9]+)?|merchandise-categories(?:\/[A-Za-z0-9_-]+)?|artist-stores(?:\/[0-9]+)?|cart(?:\/checkout-items)?|customer-addresses(?:\/[0-9]+)?|orders(?:\/history|\/[0-9a-f-]{36}(?:\/(?:invoice|tracking))?)?|wallet(?:\/transactions)?|merchandise-payments\/providers|permissions\/profile|artists\/[0-9a-f-]{36}\/(?:followers|is-following))\/$/;
@@ -33,8 +33,24 @@ async function relay(request:NextRequest,{params}:{params:Promise<{path:string[]
       response.cookies.set("store_refresh",data.refresh,{...options,maxAge:604800});
       return response;
     }
-    const response=new NextResponse(result.status===204?null:await result.text(),{status:result.status,
-      headers:{"Content-Type":result.headers.get("content-type")??"application/json","Cache-Control":"no-store"}});
+    const contentType = result.headers.get("content-type") ?? "application/json";
+    let responseBody: string | null = null;
+
+    if (result.status !== 204) {
+      responseBody = await result.text();
+
+      if (contentType.includes("application/json")) {
+        responseBody = normalizePublicMediaUrls(responseBody);
+      }
+    }
+
+    const response = new NextResponse(responseBody, {
+      status: result.status,
+      headers: {
+        "Content-Type": contentType,
+        "Cache-Control": "no-store",
+      },
+    });
     if(path==="logout/") {
       for(const name of ["store_access","store_refresh"]) response.cookies.set(name,"",{httpOnly:true,secure,sameSite:"lax",path:"/",maxAge:0});
     }

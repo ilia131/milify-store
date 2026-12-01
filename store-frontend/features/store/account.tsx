@@ -170,8 +170,12 @@ export function OrderDetail({id}:{id:string}){
   <Pager page={page} previous={!!tracking.data?.previous} next={!!tracking.data?.next} set={setPage}/></State></section></div>
   <aside className={card+" h-fit"}><h2 className="mb-3 font-black">فاکتور</h2><State loading={invoice.isLoading} error={invoice.isError} retry={invoice.refetch}>{invoice.data&&<InvoiceView invoice={invoice.data}/>}</State>
   {order.data.state==="RESERVED"&&!order.data.payment&&methods.data?.WALLET==="ACTIVE"&&<button className={primary+" mt-4 w-full"} disabled={mutation.isLoading} onClick={async()=>{try{await pay(id).unwrap();void tracking.refetch();setStatus("پرداخت کیف پول ثبت شد.");}catch(e){setStatus(errorText(e));}}}>پرداخت از کیف پول</button>}
-  <ZibalButtons id={id} canStart={!mutation.isLoading&&order.data.state==="RESERVED"&&methods.data?.DIRECT_BANK_GATEWAY==="ACTIVE"
-   &&(!order.data.payment||order.data.payment_status==="PROCESSING")&&Date.parse(order.data.expires_at)>Date.now()}
+  <ZibalButtons id={id} canStart={!mutation.isLoading&&methods.data?.DIRECT_BANK_GATEWAY==="ACTIVE"
+   &&((order.data.state==="FAILED"&&order.data.payment_status==="FAILED")
+   ||(order.data.state==="RESERVED"&&(
+     ((!order.data.payment)&&Date.parse(order.data.expires_at)>Date.now())
+     ||(order.data.payment_status==="PROCESSING"&&Date.parse(order.data.expires_at)>Date.now())
+     ||order.data.payment_status==="FAILED")))}
    processing={order.data.payment_status==="PROCESSING"} onVerified={()=>void tracking.refetch()}/>
   {methods.isError&&<p role="alert">روش‌های پرداخت بارگیری نشد. <button className="underline" onClick={methods.refetch}>تلاش دوباره</button></p>}
   <p role="status">{status}</p></aside>
