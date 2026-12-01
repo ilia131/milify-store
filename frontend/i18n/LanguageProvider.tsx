@@ -4,7 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
-  useSyncExternalStore,
+  useState,
 } from "react";
 
 import fa from "./messages/fa.json";
@@ -27,28 +27,20 @@ type LanguageContextType = {
 const LanguageContext =
   createContext<LanguageContextType | null>(null);
 
-const LOCALE_KEY = "milify-locale";
-const localeChanged = "milify-locale-changed";
-
-function subscribeLocale(listener: () => void) {
-  window.addEventListener("storage", listener);
-  window.addEventListener(localeChanged, listener);
-  return () => {
-    window.removeEventListener("storage", listener);
-    window.removeEventListener(localeChanged, listener);
-  };
-}
-
-function getLocale(): Locale {
-  return localStorage.getItem(LOCALE_KEY) === "en" ? "en" : "fa";
-}
-
 export function LanguageProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const locale = useSyncExternalStore(subscribeLocale, getLocale, (): Locale => "fa");
+  const [locale, setLocaleState] = useState<Locale>("fa");
+
+  useEffect(() => {
+    const saved = localStorage.getItem("milify-locale");
+
+    if (saved === "fa" || saved === "en") {
+      setLocaleState(saved);
+    }
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -61,8 +53,11 @@ export function LanguageProvider({
   }, [locale]);
 
   const setLocale = (newLocale: Locale) => {
-    localStorage.setItem(LOCALE_KEY, newLocale);
-    window.dispatchEvent(new Event(localeChanged));
+    setLocaleState(newLocale);
+    localStorage.setItem(
+      "milify-locale",
+      newLocale
+    );
   };
 
   const toggleLocale = () => {
@@ -72,14 +67,13 @@ export function LanguageProvider({
   const t = (key: string) => {
     const keys = key.split(".");
 
-    let value: unknown = messages[locale];
+    let value: any = messages[locale];
 
     for (const k of keys) {
-      if (!value || typeof value !== "object" || !Object.hasOwn(value, k)) return key;
-      value = (value as Record<string, unknown>)[k];
+      value = value?.[k];
     }
 
-    return typeof value === "string" ? value : key;
+    return value ?? key;
   };
 
   return (

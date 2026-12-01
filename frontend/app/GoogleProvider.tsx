@@ -10,7 +10,15 @@ interface GoogleProviderProps {
 export default function GoogleProvider({
   children,
 }: GoogleProviderProps) {
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+  const clientId ="757134103235-ucvnipcvmhq82jabj9d2cbh736e498dn.apps.googleusercontent.com"
+
+  if (!clientId) {
+    console.error(
+      "NEXT_PUBLIC_GOOGLE_CLIENT_ID is not defined"
+    );
+
+    return <>{children}</>;
+  }
 
   return (
     <GoogleOAuthProvider clientId={clientId}

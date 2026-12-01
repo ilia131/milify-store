@@ -9,22 +9,24 @@ interface LoginFormData {
   password: string;
 }
 
-export async function saveSession(
-  { access, refresh }: { access: string; refresh: string },
-  dispatch: ReturnType<typeof useAppDispatch>
-) {
-  if (!access || !refresh) throw new Error("توکن دریافت نشد");
+const setCookie = (
+  name: string,
+  value: string,
+  days = 1
+) => {
+  const date = new Date();
 
-  const response = await fetch("/api/auth/set-token", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ access, refresh }),
-  });
-  if (!response.ok) throw new Error("نشست ایجاد نشد");
-  localStorage.setItem("access", access);
-  localStorage.setItem("refresh", refresh);
-  dispatch(setAuth({ access, refresh }));
-}
+  date.setTime(
+    date.getTime() +
+      days * 24 * 60 * 60 * 1000
+  );
+
+  const expires =
+    "expires=" + date.toUTCString();
+
+  document.cookie =
+    `${name}=${value}; ${expires}; path=/`;
+};
 
 export default function useLogin() {
   const { replace } = useSpotifyRouter();
@@ -47,7 +49,53 @@ export default function useLogin() {
         password,
       }).unwrap();
 
-      await saveSession(result, dispatch);
+      const access = result.access;
+      const refresh = result.refresh;
+
+      if (!access || !refresh) {
+        throw new Error(
+          "توکن دریافت نشد"
+        );
+      }
+
+      // -------------------------
+      // Local Storage
+      // -------------------------
+
+      localStorage.setItem(
+        "access",
+        access
+      );
+
+      localStorage.setItem(
+        "refresh",
+        refresh
+      );
+
+      // -------------------------
+      // Cookies
+      // -------------------------
+
+      setCookie(
+        "access",
+        access
+      );
+
+      setCookie(
+        "refresh",
+        refresh
+      );
+
+      // -------------------------
+      // Redux
+      // -------------------------
+
+      dispatch(
+        setAuth({
+          access,
+          refresh,
+        })
+      );
 
       // -------------------------
       // Success

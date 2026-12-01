@@ -1,0 +1,22 @@
+services:
+  music-frontend:
+    container_name: milify-music-frontend
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: https://api.milify.ir
+      BACKEND_INTERNAL_URL: http://backend:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - milify-network
+
+networks:
+  milify-network:
+    external: true
+    name: deploy_milify_store_network

@@ -134,7 +134,6 @@ export interface ArtistSubscriptionPurchaseResponse {
 }
 
 export interface SongSubscriptionAccessResponse {
-  track_url?: string | null;
   /**
    * آیا کاربر در حال حاضر اجازه پخش دارد؟
    */

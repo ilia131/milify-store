@@ -5,7 +5,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
 
     const refresh =
-      request.cookies.get("refresh")?.value || body.refresh;
+      body.refresh || request.cookies.get("refresh")?.value;
 
     if (typeof refresh !== "string" || !refresh) {
       return NextResponse.json(
@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiUrl = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL;
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
     if (!apiUrl) {
       console.error("NEXT_PUBLIC_API_URL is not defined");

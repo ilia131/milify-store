@@ -1,10 +1,7 @@
 import type { MetadataRoute } from "next";
-import { connection } from "next/server";
 
 const BASE_URL = "https://milify.ir";
-const API_URL = (
-  process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "https://api.milify.ir"
-).replace(/\/+$/, "");
+const API_URL = "https://api.milify.ir";
 
 interface SitemapArtist {
   uuid: string;
@@ -79,7 +76,6 @@ async function getSitemapData(): Promise<SitemapData> {
 ========================================================= */
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  await connection();
   const data = await getSitemapData();
 
   /* =======================================================
@@ -112,10 +108,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const artistPages: MetadataRoute.Sitemap =
     data.artists
-      .filter((artist) => artist.artistname)
+      .filter((artist) => artist.uuid)
       .map((artist) => ({
         url: `${BASE_URL}/artist/${encodeURIComponent(
-          artist.artistname
+          artist.uuid
         )}`,
 
         lastModified: artist.updated_at

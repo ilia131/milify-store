@@ -4,15 +4,11 @@ import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { useLoginMutation, useRegisterMutation } from "@/redux/services/authApiSlice";
+import { useRegisterMutation } from "@/redux/services/authApiSlice";
 import { useGetArtistsListQuery } from "@/redux/services/artistApislice";
 
 import useSpotifyRouter from "@/hooks/authhooks/useSpotifyRouter";
-import AuthBrandHeader from "@/components/Login/AuthBrandHeader";
 import { useToast } from "@/components/ToastProvider/ToastProvider";
-
-import { saveSession } from "@/hooks/authhooks/use-login";
-import { useAppDispatch } from "@/redux/hook";
 
 type Artist = {
   id: number;
@@ -50,10 +46,8 @@ export default function RegisterPage() {
   const { replace } = useSpotifyRouter();
   const { success, error } = useToast();
 
-  const [register, { isLoading: isRegistering }] = useRegisterMutation();
-  const [login, { isLoading: isLoggingIn }] = useLoginMutation();
-  const dispatch = useAppDispatch();
-  const isLoading = isRegistering || isLoggingIn;
+  const [register, { isLoading }] =
+    useRegisterMutation();
 
   const {
     data: artists = [],
@@ -168,6 +162,11 @@ export default function RegisterPage() {
     try {
       await register(formData).unwrap();
 
+      success(
+        "ثبت‌نام موفق بود. لطفاً ایمیل خود را برای فعال‌سازی بررسی کنید."
+      );
+
+      replace("/activate");
     } catch (err: unknown) {
       const apiError = err as {
         data?: Record<
@@ -187,26 +186,13 @@ export default function RegisterPage() {
         return;
       }
 
-      error("ثبت‌نام انجام نشد.");
-      return;
-    }
-
-    try {
-      const { email, password } = formData;
-      const tokens = await login({ email: email.toLowerCase(), password }).unwrap();
-      await saveSession(tokens, dispatch);
-      success("ثبت‌نام موفق بود.");
-      replace("/browse");
-    } catch {
-      error("حساب ایجاد شد. لطفاً وارد شوید.");
-      replace("/auth/login");
+      error("Registration failed.");
     }
   };
 
   return (
-    <main className="min-h-screen bg-[#121212] text-white">
-      <AuthBrandHeader />
-      <div className="mx-auto flex min-h-[calc(100vh-90px)] w-full max-w-xl items-center px-4 py-8">
+    <main className="min-h-screen bg-[#121212] px-4 py-8 text-white">
+      <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-xl items-center">
         <div className="w-full">
 
           {/* Header */}

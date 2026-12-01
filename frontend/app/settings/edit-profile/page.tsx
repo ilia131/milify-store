@@ -1,8 +1,7 @@
 "use client";
 
-import { getApiError } from "@/utils/apiError";
-
 import { useEffect, useRef, useState } from "react";
+import { Vazirmatn } from "next/font/google";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -17,6 +16,10 @@ import {
   useUpdateMyProfileMutation,
 } from "@/redux/services/profileApiSlice";
 
+const vazirmatn = Vazirmatn({
+  subsets: ["arabic"],
+  display: "swap",
+});
 
 export default function SettingsPage() {
 
@@ -37,22 +40,22 @@ export default function SettingsPage() {
     useRef<HTMLInputElement>(null);
 
   const [
-    usernameEdit,
+    username,
     setUsername,
-  ] = useState<string | null>(null);
+  ] = useState("");
 
   const [
-    firstNameEdit,
+    firstName,
     setFirstName,
-  ] = useState<string | null>(null);
+  ] = useState("");
 
   const [
-    lastNameEdit,
+    lastName,
     setLastName,
-  ] = useState<string | null>(null);
+  ] = useState("");
 
   const [
-    previewEdit,
+    preview,
     setPreview,
   ] = useState<string | null>(null);
 
@@ -66,14 +69,29 @@ export default function SettingsPage() {
     setMessage,
   ] = useState("");
 
-  const username = usernameEdit ?? profile?.username ?? "";
-  const firstName = firstNameEdit ?? profile?.first_name ?? "";
-  const lastName = lastNameEdit ?? profile?.last_name ?? "";
-  const preview = previewEdit ?? profile?.image_url ?? null;
-
   useEffect(() => {
-    if (previewEdit) return () => URL.revokeObjectURL(previewEdit);
-  }, [previewEdit]);
+
+    if (!profile) {
+      return;
+    }
+
+    setUsername(
+      profile.username ?? ""
+    );
+
+    setFirstName(
+      profile.first_name ?? ""
+    );
+
+    setLastName(
+      profile.last_name ?? ""
+    );
+
+    setPreview(
+      profile.image_url ?? null
+    );
+
+  }, [profile]);
 
   const handleImageChange = (
     event: React.ChangeEvent<HTMLInputElement>
@@ -117,11 +135,18 @@ export default function SettingsPage() {
 
       setSelectedFile(null);
 
-    } catch (error) {
+    } catch (error: any) {
 
       console.error(error);
 
-      setMessage(getApiError(error, "ذخیره تغییرات ناموفق بود.", ["username", "detail"]));
+      const backendMessage =
+        error?.data?.username?.[0] ||
+        error?.data?.detail ||
+        "ذخیره تغییرات ناموفق بود.";
+
+      setMessage(
+        backendMessage
+      );
     }
   };
 
@@ -130,7 +155,7 @@ export default function SettingsPage() {
     return (
       <main
         dir="rtl"
-        className={`font-[var(--font-vazirmatn)] min-h-screen bg-[#0b0b0b] text-white`}
+        className={`${vazirmatn.className} min-h-screen bg-[#0b0b0b] text-white`}
       >
         <div className="mx-auto max-w-[440px] px-4 pt-6">
 
@@ -154,7 +179,7 @@ export default function SettingsPage() {
     return (
       <main
         dir="rtl"
-        className={`font-[var(--font-vazirmatn)] flex min-h-screen items-center justify-center bg-[#0b0b0b] px-5 text-white`}
+        className={`${vazirmatn.className} flex min-h-screen items-center justify-center bg-[#0b0b0b] px-5 text-white`}
       >
         خطا در دریافت اطلاعات پروفایل
       </main>
@@ -164,7 +189,7 @@ export default function SettingsPage() {
   return (
     <main
       dir="rtl"
-      className={`font-[var(--font-vazirmatn)] min-h-screen bg-[#0b0b0b] px-4 pb-28 pt-5 text-white`}
+      className={`${vazirmatn.className} min-h-screen bg-[#0b0b0b] px-4 pb-28 pt-5 text-white`}
     >
 
       <div className="mx-auto w-full max-w-[440px]">

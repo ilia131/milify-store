@@ -59,7 +59,7 @@ export async function proxy(request: NextRequest) {
     }
 
     try {
-      const apiUrl = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL;
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
       if (!apiUrl) {
         console.error("NEXT_PUBLIC_API_URL is not defined");
@@ -114,7 +114,7 @@ export async function proxy(request: NextRequest) {
       response.cookies.set("access", data.access, {
         path: "/",
         sameSite: "lax",
-        httpOnly: true,
+        httpOnly: false,
         secure: process.env.NODE_ENV === "production",
       });
 
@@ -123,7 +123,7 @@ export async function proxy(request: NextRequest) {
         response.cookies.set("refresh", data.refresh, {
           path: "/",
           sameSite: "lax",
-          httpOnly: true,
+          httpOnly: false,
           secure: process.env.NODE_ENV === "production",
         });
       }
@@ -161,20 +161,13 @@ export const config = {
     "/browse/:path*",
     "/search/:path*",
     "/library/:path*",
-    "/playlists",
-    "/liked-songs",
     "/explore/:path*",
-    "/shorts",
-    "/recently-played",
     // "/artist/:path*",
     "/popular-albums/:path*",
     "/fresh-track/:path*",
     "/trending/:path*",
     "/settings/:path*",
     "/profile/:path*",
-    "/wallet",
-    "/ads/manage",
-    "/artist-dashboard/:path*",
     "/beats/:path*",
     "/notifications/:path*",
     "/producers/:path*",

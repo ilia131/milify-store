@@ -1,11 +1,5 @@
 import { apiSlice } from "./apiSlice";
-import type { Song } from "../features/playerSlice";
-
-export interface LikedSongRecord {
-  id: number;
-  song: Song;
-  created_at: string;
-}
+import { Song } from "../features/playerSlice";
 
 export const ArtistApiSlice = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
@@ -38,7 +32,7 @@ export const ArtistApiSlice = apiSlice.injectEndpoints({
       invalidatesTags: ["LikedSongs"],
     }),
 
-    getLikedSongs: builder.query<LikedSongRecord[], void>({
+    getLikedSongs: builder.query<Song[], void>({
       query: () => `liked-songs/`,
       providesTags: ["LikedSongs"],
     }),

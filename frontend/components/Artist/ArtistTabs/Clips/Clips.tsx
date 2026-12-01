@@ -28,14 +28,43 @@ const Clip = ({
   const [activeIndex, setActiveIndex] =
     useState<number | null>(null);
 
-  const [expandedLength, setExpandedLength] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [renderCount, setRenderCount] = useState(4);
+
   const videos = shortvideo ?? [];
-  const isLoading = shortvideo === undefined;
-  const renderCount = expandedLength === videos.length ? videos.length : 4;
+
+  // =========================================================
+  // Loading simulation / data readiness
+  // =========================================================
 
   useEffect(() => {
+    if (shortvideo !== undefined) {
+      const timer = setTimeout(() => {
+        setIsLoading(false);
+      }, 250);
+
+      return () => clearTimeout(timer);
+    }
+
+    setIsLoading(true);
+  }, [shortvideo]);
+
+  // =========================================================
+  // Progressive rendering
+  // =========================================================
+
+  useEffect(() => {
+    if (!videos.length) return;
+
+    setRenderCount(Math.min(4, videos.length));
+
     if (videos.length <= 4) return;
-    const timer = setTimeout(() => setExpandedLength(videos.length), 150);
+
+    const timer = setTimeout(() => {
+      setRenderCount(videos.length);
+    }, 150);
+
     return () => clearTimeout(timer);
   }, [videos.length]);
 

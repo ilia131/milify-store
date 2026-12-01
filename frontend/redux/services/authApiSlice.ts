@@ -234,14 +234,32 @@ const authApiSlice = apiSlice.injectEndpoints({
       void
     >({
       query: () => ({
-        body: {
-          refresh: typeof window !== "undefined" ? localStorage.getItem("refresh") : null,
-        },
         url: "/logout/",
         method: "POST",
       }),
 
       invalidatesTags: ["UserProfile"],
+    }),
+
+    // =====================================================
+    // ACTIVATION
+    // =====================================================
+
+    activation: builder.mutation<
+      unknown,
+      {
+        uid: string;
+        token: string;
+      }
+    >({
+      query: ({ uid, token }) => ({
+        url: "/users/activation/",
+        method: "POST",
+        body: {
+          uid,
+          token,
+        },
+      }),
     }),
 
     // =====================================================
@@ -318,6 +336,7 @@ export const {
   useLogoutMutation,
 
   // Activation
+  useActivationMutation,
 
   // Password Reset
   useResetPasswordMutation,

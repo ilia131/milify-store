@@ -185,7 +185,8 @@ export default function GoogleCallbackPage() {
       itp_support: true,
     });
 
-    window.google.accounts.id.prompt();
+    // استفاده از any برای دور زدن مشکل تایپ
+    (window.google.accounts.id as any).prompt();
   }, [handleGoogleSuccess]);
 
   // =====================================================
@@ -213,7 +214,7 @@ export default function GoogleCallbackPage() {
       return () => {
         existingScript.removeEventListener("load", handleLoad);
         if (window.google?.accounts?.id) {
-          window.google.accounts.id.cancel?.();
+          (window.google.accounts.id as any).cancel?.();
         }
       };
     }
@@ -235,7 +236,7 @@ export default function GoogleCallbackPage() {
 
     return () => {
       if (window.google?.accounts?.id) {
-        window.google.accounts.id.cancel?.();
+        (window.google.accounts.id as any).cancel?.();
       }
     };
   }, [initializeGoogle]);

@@ -1,7 +1,5 @@
 "use client";
 
-import { getApiError } from "@/utils/apiError";
-
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -14,9 +12,13 @@ import {
   AlertCircle,
 } from "lucide-react";
 
+import { Vazirmatn } from "next/font/google";
 
 import { useChangePasswordMutation } from "@/redux/services/profileApiSlice";
 
+const vazirmatn = Vazirmatn({
+  subsets: ["arabic"],
+});
 
 export default function SecurityPage() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -64,10 +66,15 @@ export default function SecurityPage() {
       setConfirmPassword("");
 
       setMessage("رمز عبور با موفقیت تغییر کرد.");
-    } catch (error) {
-      setError(getApiError(error, "تغییر رمز عبور انجام نشد.", [
-        "current_password", "new_password", "confirm_password", "detail",
-      ]));
+    } catch (error: any) {
+      const apiError =
+        error?.data?.current_password?.[0] ||
+        error?.data?.new_password?.[0] ||
+        error?.data?.confirm_password?.[0] ||
+        error?.data?.detail ||
+        "تغییر رمز عبور انجام نشد.";
+
+      setError(apiError);
     }
   };
 
@@ -83,7 +90,7 @@ export default function SecurityPage() {
   return (
     <main
       dir="rtl"
-      className={`font-[var(--font-vazirmatn)] min-h-screen bg-[#090909] text-white`}
+      className={`${vazirmatn.className} min-h-screen bg-[#090909] text-white`}
     >
       <div className="mx-auto min-h-screen w-full max-w-[440px] px-4 pb-10">
         {/* Header */}

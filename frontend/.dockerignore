@@ -15,7 +15,3 @@ coverage
 .idea
 README.md
 ```
-
-.env
-.env.*
-*.pem

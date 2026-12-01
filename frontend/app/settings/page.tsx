@@ -1,5 +1,6 @@
 "use client";
 
+import { Vazirmatn } from "next/font/google";
 import Link from "next/link";
 import { useLogoutMutation } from "@/redux/services/authApiSlice";
 import { useAppDispatch } from '@/redux/hook';
@@ -20,6 +21,10 @@ import {
   Trash2,
 } from "lucide-react";
 
+const vazirmatn = Vazirmatn({
+  subsets: ["arabic"],
+  display: "swap",
+});
 
 const settingItems = [
   {
@@ -78,7 +83,7 @@ const [logoutRequest, { isLoading: isLoggingOut }] =
   return (
     <main
       dir="rtl"
-      className={`font-[var(--font-vazirmatn)] min-h-screen bg-[#0b0b0b] px-4 pb-28 pt-5 text-white`}
+      className={`${vazirmatn.className} min-h-screen bg-[#0b0b0b] px-4 pb-28 pt-5 text-white`}
     >
       <div className="mx-auto w-full max-w-[440px]">
 

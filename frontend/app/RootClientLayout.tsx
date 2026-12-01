@@ -2,9 +2,6 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import MilifyMainLayout from "@/features/layout/MilifyMainLayout";
-import { integratedFrame, isDesignPath } from "@/features/figma/routes";
-import Setup from "@/utils/authsetup/Setup";
 
 import BottomNav from "@/shared/BottomNav/BottomNav";
 import MenuBar from "@/shared/MenuBar/MenuBar";
@@ -26,28 +23,7 @@ import LanguageSwitcher from "@/shared/LanguageSwitcher/LanguageSwitcher";
 
 import { useNavigationLoading } from "@/components/NavigationLoadingProvider/NavigationLoadingProvider";
 
-export default function RootClientLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  if (integratedFrame(pathname)) {
-    return <><Setup /><DesignExperience><MilifyMainLayout>{children}</MilifyMainLayout></DesignExperience></>;
-  }
-  if (isDesignPath(pathname)) return <><Setup /><DesignExperience>{children}</DesignExperience></>;
-  return <><Setup /><LegacyClientLayout>{children}</LegacyClientLayout></>;
-}
-
-function DesignExperience({ children }: { children: React.ReactNode }) {
-  const hasSong = useAppSelector((state) => state.player.queue.length > 0);
-  return (
-    <PlayerUIProvider>
-      {children}
-      <MusicOptionsSheet />
-      <PlaylistSelectorSheet />
-      {hasSong && <MusicPlayerProvider />}
-    </PlayerUIProvider>
-  );
-}
-
-function LegacyClientLayout({
+export default function RootClientLayout({
   children,
 }: {
   children: React.ReactNode;
@@ -93,6 +69,9 @@ function LegacyClientLayout({
   const isHomePage =
     pathname === "/home";
 
+  const isAdminRoute =
+    pathname.startsWith("/admin");
+
   const handleCloseMenu = () => {
     dispatch(closeMenu());
   };
@@ -106,6 +85,37 @@ function LegacyClientLayout({
       </div>
     );
   }
+  /*
+  =========================================================
+  ADMIN
+  =========================================================
+  */
+
+  if (isAdminRoute) {
+    return (
+      <div
+        className="min-h-screen w-full"
+        dir={isEnglish ? "ltr" : "rtl"}
+      >
+        {children}
+
+        <LanguageSwitcher />
+
+        {isLoading && (
+          <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-[#121212]">
+            <div className="flex flex-col items-center gap-4">
+              <div className="h-10 w-10 animate-spin rounded-full border-4 border-white/20 border-t-[#1DB954]" />
+
+              <span className="text-sm text-white">
+                Loading...
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   /*
   =========================================================
   MAIN

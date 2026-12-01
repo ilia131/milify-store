@@ -1,7 +1,5 @@
 "use client";
 
-import { getApiError } from "@/utils/apiError";
-
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -74,9 +72,10 @@ const Trackpacks = () => {
       );
 
       ;
-    } catch (error) {
+    } catch (error: any) {
       const message =
-        getApiError(error, "Insufficient balance.", ["message"]);
+        error?.data?.message ||
+        "Insufficient balance.";
 
       toast.error(message);
     }

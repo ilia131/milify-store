@@ -3,6 +3,7 @@
 import ArtistHeroSection from "@/components/Artist/ArtistButtons/ArtistHeroSection";
 import ArtistContentSection from "@/components/Artist/ArtistButtons/ArtistContentSection";
 import Clips from "@/components/Artist/ArtistTabs/Clips/Clips";
+import { Vazirmatn } from "next/font/google";
 import { useParams } from "next/navigation";
 import {
   useArtistDetailQuery,
@@ -12,13 +13,17 @@ import {
 } from "@/redux/services/artistApislice";
 import type { Artist } from "@/redux/services/artistApislice";
 import { useAppSelector } from "@/redux/hook";
-const ArtistDetail = ({ name }: { name?: string } = {}) => {
+const vazirmatn = Vazirmatn({
+  subsets: ["arabic"],
+  display: "swap",
+});
+const ArtistDetail = () => {
   const params = useParams<{ artistname: string }>();
 
-  const artistname = name ? encodeURIComponent(name) : params.artistname;
+  const artistname = params.artistname;
 
-  const artistname2 = artistname
-    ? (name ?? decodeURIComponent(artistname))
+  const artistname2 = params.artistname
+    ? decodeURIComponent(params.artistname)
     : "";
 
   const activeTab = useAppSelector(
@@ -325,7 +330,7 @@ const ArtistDetail = ({ name }: { name?: string } = {}) => {
 
                   <div
                     className={`
-                      font-[var(--font-vazirmatn)]
+                      ${vazirmatn.className}
                       flex
                       items-center
                       justify-between

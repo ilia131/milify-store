@@ -1,5 +1,6 @@
 "use client";
 
+import { Vazirmatn } from "next/font/google";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -15,6 +16,10 @@ import {
   Waves,
 } from "lucide-react";
 
+const vazirmatn = Vazirmatn({
+  subsets: ["arabic"],
+  display: "swap",
+});
 
 const highlights = [
   {
@@ -59,7 +64,7 @@ export default function AboutPage() {
   return (
     <main
       dir="rtl"
-      className={`font-[var(--font-vazirmatn)] min-h-screen overflow-hidden bg-[#070707] px-4 pb-28 pt-4 text-white`}
+      className={`${vazirmatn.className} min-h-screen overflow-hidden bg-[#070707] px-4 pb-28 pt-4 text-white`}
     >
       <div className="mx-auto w-full max-w-[440px]">
         {/* HEADER */}

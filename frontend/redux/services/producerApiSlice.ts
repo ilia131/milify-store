@@ -392,8 +392,18 @@ export const ProducerApiSlice =
           : undefined,
       }),
     
-      transformResponse: (response: ProducerProfile[] | { results?: ProducerProfile[] }) =>
-        Array.isArray(response) ? response : response?.results ?? [],
+      transformResponse: (response: any) => {
+    
+        if (Array.isArray(response)) {
+          return response;
+        }
+    
+        if (Array.isArray(response?.results)) {
+          return response.results;
+        }
+    
+        return [];
+      },
     
       providesTags: ["Producers"],
     }),
