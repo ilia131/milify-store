@@ -111,6 +111,7 @@ export function Footer() {
     src="https://trustseal.enamad.ir/logo.aspx?id=8966597&Code=E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
     alt="نماد اعتماد الکترونیکی میلی‌فای استور"
     style={{ cursor: "pointer" }}
+    code="E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
   />
 </a>
 
