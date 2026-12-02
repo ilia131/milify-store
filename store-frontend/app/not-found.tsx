@@ -1,2 +1,9 @@
 import Link from "next/link";
-export default function NotFound(){return <section className="rounded-2xl bg-white p-8"><h1 className="text-2xl font-bold">صفحه پیدا نشد</h1><Link className="mt-4 inline-block underline" href="/">بازگشت به فروشگاه</Link></section>;}
+import { ArrowLeft } from "lucide-react";
+
+export default function NotFound() {
+  return <section className="store-card store-payment-result">
+    <h1 className="store-page-title">صفحه پیدا نشد</h1>
+    <Link className="store-button store-button-primary w-fit" href="/">بازگشت به فروشگاه <ArrowLeft size={18} aria-hidden/></Link>
+  </section>;
+}

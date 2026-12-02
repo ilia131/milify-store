@@ -1,3 +1,4 @@
+import {AuthPage} from "@/features/store/auth";
 import {PaymentResult} from "@/features/store/payment";
 import type { Metadata } from "next";
 import { notFound,redirect } from "next/navigation";
@@ -8,7 +9,7 @@ import {Account,Addresses,OrderDetail,Orders,Protected,Transactions} from "@/fea
 import {ArtistStore,Catalog,ProductDetail} from "@/features/store/catalog";
 import {Cart} from "@/features/store/checkout";
 
-type Props={params:Promise<{segments?:string[]}>;searchParams:Promise<{q?:string|string[];order?:string|string[]}>};
+type Props={params:Promise<{segments?:string[]}>;searchParams:Promise<{q?:string|string[];order?:string|string[];registered?:string|string[]}>};
 type Seo={title:string;description:string;canonical:string;image:string|null;indexable:boolean;keywords:string;og_title:string;og_description:string;og_image:string|null;twitter_title:string;twitter_description:string;twitter_image:string|null};
 const productId=(slug:string)=>slug.match(/-(\d+)$/)?.[1]??"";
 const numeric=(value:string)=>/^\d+$/.test(value);
@@ -73,6 +74,8 @@ export default async function PageView({params,searchParams}:Props){
    ? <Protected><PaymentResult id={order}/></Protected> : <PaymentResult/>;
  }
  if(section==="account"){
+  if(parts.length===2&&key==="login")return <AuthPage key="login" registered={(await searchParams).registered==="1"}/>;
+  if(parts.length===2&&key==="register")return <AuthPage key="register" registerMode/>;
   if(parts.length===1)return <Account/>;
   if(parts.length===2&&key==="addresses")return <Protected><Addresses/></Protected>;
   if(parts.length===2&&key==="orders")return <Protected><Orders/></Protected>;

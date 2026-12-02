@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CheckCircle2, CircleAlert, Clock3 } from "lucide-react";
 import { useState } from "react";
 import { useStoreOrderQuery, useStoreZibalStartMutation, useStoreZibalVerifyMutation } from "./api";
-import { card, errorText, money, primary, State } from "./ui";
+import { card, errorText, money, primary, secondary, State } from "./ui";
 
 const outcomes: Record<string, [string, string]> = {
   PAID: ["پرداخت تأیید شد", "سفارش شما برای آماده‌سازی ثبت شد."],
@@ -32,7 +32,7 @@ export function ZibalButtons({ id, canStart, processing, expired, onVerified }: 
         window.location.assign(url.href);
       } catch (error) { setMessage(errorText(error)); }
     }}>{starting.isLoading ? "در حال دریافت لینک پرداخت…" : processing ? "بازگشت به درگاه زیبال" : "پرداخت آنلاین با زیبال"}</button>}
-    {processing && <button className="rounded-lg border px-4 py-2 hover:bg-neutral-50" disabled={busy} onClick={async () => {
+    {processing && <button className={secondary} disabled={busy} onClick={async () => {
       setMessage("");
       try {
         const order = await verify(id).unwrap();
@@ -50,9 +50,9 @@ export function PaymentResult({ id }: { id?: string }) {
   const status = data?.payment_status ?? "";
   const [title, description] = outcomes[status] ?? ["نتیجهٔ پرداخت در دسترس نیست", "سفارش را از فهرست سفارش‌ها بررسی کنید."];
   const Icon = status === "PAID" ? CheckCircle2 : status === "PROCESSING" || status === "PENDING" ? Clock3 : CircleAlert;
-  return <section className={card + " mx-auto grid max-w-lg gap-5 p-6 sm:p-8"}>
+  return <section className={card + " store-payment-result"}>
     <State loading={order.isLoading} error={order.isError} retry={order.refetch}>
-      <div><Icon aria-hidden className="mb-3 size-9 text-green-700"/><h1 className="text-2xl font-black">{title}</h1><p className="mt-2 text-neutral-600">{description}</p></div>
+      <div><Icon aria-hidden className="store-payment-icon"/><h1 className="text-2xl font-black">{title}</h1><p className="mt-2 text-neutral-600">{description}</p></div>
       {data && <dl className="grid gap-2 rounded-xl bg-neutral-50 p-4">
         <dt>شماره سفارش</dt><dd className="break-all font-mono text-sm"><bdi>{data.id}</bdi></dd>
         <dt>مبلغ سفارش</dt><dd className="font-bold">{money(data.total)}</dd>
