@@ -162,11 +162,9 @@ export default function RegisterPage() {
     try {
       await register(formData).unwrap();
 
-      success(
-        "ثبت‌نام موفق بود. لطفاً ایمیل خود را برای فعال‌سازی بررسی کنید."
-      );
+      success("ثبت‌نام موفق بود. حالا می‌توانید وارد حساب خود شوید.");
 
-      replace("/activate");
+      replace("/auth/login");
     } catch (err: unknown) {
       const apiError = err as {
         data?: Record<
