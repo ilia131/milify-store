@@ -17,7 +17,7 @@ export function ProductCard({p,base}:{p:Product;base:string}) {
   return <article className="store-product">
     <Link className="store-product-image" href={base+pathFor(p)}><Picture src={p.images[0]?.image} alt={p.title}/></Link>
     <div className="store-product-info"><Link className="block break-words font-bold" href={base+pathFor(p)}>{p.title}</Link>
-    <Link className="mt-1 block break-words text-sm text-neutral-600" href={base+`/artist/${p.store}/`}>{p.artist_name}</Link>
+    <Link className="mt-1 block break-words text-sm text-neutral-600" href={base+`/artist/${p.store}`}>{p.artist_name}</Link>
     {v&&<div className="mt-3 text-sm"><strong className="store-price">{money(v.selling_price)}</strong>{Number(v.original_price)>Number(v.selling_price)&&<del className="block text-neutral-500">{money(v.original_price)}</del>}</div>}
     <p className="store-status mt-2">{v?.available ? "موجود" : "ناموجود"}</p>
     <Link className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-green-800" href={base+pathFor(p)}>مشاهده محصول <ArrowLeft size={14}/></Link></div>
@@ -61,7 +61,7 @@ export function Catalog({base,category,store,initialQuery="",home=false,artistPr
   return <div className="store-catalog">
     {home&&<MarketplaceHome base={base} categories={categoryRows} products={homeProducts}/>}
     {!store&&!home&&<nav className="store-categories" aria-label="دسته‌بندی‌ها">
-      {categoryRows.map(c=><Link key={c.code} className="store-category" aria-current={c.code.toLowerCase()===category?"page":undefined} href={base+`/category/${c.code.toLowerCase()}/`}>{c.name}</Link>)}
+      {categoryRows.map(c=><Link key={c.code} className="store-category" aria-current={c.code.toLowerCase()===category?"page":undefined} href={base+`/category/${c.code.toLowerCase()}`}>{c.name}</Link>)}
     </nav>}
     <section id="catalog" className={home?"store-listing store-listing-home":store?"store-listing store-listing-artist":"store-listing"}>
       {(artistProfile||home)
@@ -116,7 +116,7 @@ function ProductSelection({p,base}:{p:Product;base:string}) {
         <div className="store-thumbnails">{p.images.map((item,i)=><button key={item.id} aria-label={`تصویر ${i+1}`} aria-pressed={photo===i} onClick={()=>setPhoto(i)}><Picture src={item.image} alt=""/></button>)}</div>
       </section>
       <section className={card+" store-product-details"}>
-        <Link className="store-product-seller" href={base+`/artist/${p.store}/`}>
+        <Link className="store-product-seller" href={base+`/artist/${p.store}`}>
           {store.data?.artist_image&&<span><Picture src={store.data.artist_image} alt="" sizes="42px"/></span>}
           <strong>{p.artist_name}</strong><span>مشاهدهٔ فروشگاه <ArrowLeft size={15} aria-hidden/></span>
         </Link>

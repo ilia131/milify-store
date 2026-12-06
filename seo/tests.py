@@ -1,7 +1,3 @@
-from django.test import TestCase
-
-# Create your tests here.
-
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -21,14 +17,20 @@ class StoreSEOTests(TestCase):
                                selling_price=100, cost_price=50, artist_estimated_profit=50, stock=1)
         url = f"/api/seo/store/product/{product.pk}/"
         sitemap = "/api/seo/store/sitemap/"
-        canonical = f"https://store.milify.ir/product/seo-shirt-{product.pk}/"
+        canonical = f"https://store.milify.ir/product/seo-shirt-{product.pk}"
         self.assertEqual(self.client.get(url).data["canonical"], canonical)
-        self.assertIn(canonical, self.client.get(sitemap).data)
+        urls = self.client.get(sitemap).data
+        self.assertIn(canonical, urls)
+        self.assertIn("https://store.milify.ir/category/clothing", urls)
+        self.assertIn(f"https://store.milify.ir/artist/{store.pk}", urls)
+        self.assertTrue(all(not url.endswith("/") for url in urls[1:]))
         SEOPage.objects.create(page_type="STORE_PRODUCT", object_id=str(product.pk),
-                               slug="store-seo-shirt", title="Custom Store SEO", robots="noindex,follow")
+                               slug="store-seo-shirt", title="Custom Store SEO", robots="noindex,follow",
+                               canonical_url=canonical + "/")
         metadata = self.client.get(url).data
         self.assertEqual(metadata["title"], "Custom Store SEO")
         self.assertFalse(metadata["indexable"])
+        self.assertEqual(metadata["canonical"], canonical)
         self.assertNotIn(canonical, self.client.get(sitemap).data)
         product.state = "DRAFT"
         product.save(update_fields=["state"])

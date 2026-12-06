@@ -17,7 +17,15 @@ def products():
 
 
 def product_path(obj):
-    return f"/product/{obj.slug}-{obj.pk}/"
+    return f"/product/{obj.slug}-{obj.pk}"
+
+
+def category_path(code):
+    return f"/category/{code.lower()}"
+
+
+def artist_path(pk):
+    return f"/artist/{pk}"
 
 
 @api_view(["GET"])
@@ -33,12 +41,12 @@ def metadata(request, entity, key):
         image = photo.image if photo else None
     elif entity == "category":
         obj = get_object_or_404(Category, code__iexact=key, active=True)
-        title, description, path = obj.name, f"محصولات {obj.name} در فروشگاه میلی‌فای", f"/category/{obj.code.lower()}/"
+        title, description, path = obj.name, f"محصولات {obj.name} در فروشگاه میلی‌فای", category_path(obj.code)
     elif entity == "artist":
         if not key.isascii() or not key.isdecimal():
             return Response(status=404)
         obj = get_object_or_404(Store.objects.select_related("artist"), active=True, pk=key)
-        title, description, path = obj.name, obj.description or obj.artist.bio, f"/artist/{obj.pk}/"
+        title, description, path = obj.name, obj.description or obj.artist.bio, artist_path(obj.pk)
         image = obj.banner or obj.artist.profile_pic
     else:
         return Response(status=404)
@@ -48,7 +56,7 @@ def metadata(request, entity, key):
     if override and override.canonical_url:
         url = urlsplit(override.canonical_url)
         if url.scheme == "https" and url.netloc == "store.milify.ir" and not url.query and not url.fragment:
-            canonical = override.canonical_url
+            canonical = ORIGIN + (url.path.rstrip("/") or "/")
     if override:
         title, description = override.title or title, override.description or description
     indexable = not override or (override.is_indexable and "noindex" not in override.robots.lower().replace(" ", "").split(","))
@@ -77,6 +85,6 @@ def sitemap(request):
             suppressed[kind].add(key)
     paths = ["/"]
     paths.extend(product_path(obj) for obj in products().only("pk", "slug").iterator() if str(obj.pk) not in suppressed["STORE_PRODUCT"])
-    paths.extend(f"/category/{code.lower()}/" for code in Category.objects.filter(active=True).values_list("code", flat=True).iterator() if str(code) not in suppressed["STORE_CATEGORY"])
-    paths.extend(f"/artist/{pk}/" for pk in Store.objects.filter(active=True).values_list("pk", flat=True).iterator() if str(pk) not in suppressed["STORE_ARTIST"])
+    paths.extend(category_path(code) for code in Category.objects.filter(active=True).values_list("code", flat=True).iterator() if str(code) not in suppressed["STORE_CATEGORY"])
+    paths.extend(artist_path(pk) for pk in Store.objects.filter(active=True).values_list("pk", flat=True).iterator() if str(pk) not in suppressed["STORE_ARTIST"])
     return Response([ORIGIN + path for path in paths])
