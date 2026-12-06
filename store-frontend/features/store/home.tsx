@@ -16,7 +16,7 @@ function ArtistCard({base, product}: {base: string; product: Product}) {
     </div>
     <h3>{artist?.artist_name || product.artist_name}</h3>
     {artist?.name && artist.name !== artist.artist_name && <p>{artist.name}</p>}
-    <Link className={primary} href={base+`/artist/${product.store}/`}>مشاهدهٔ فروشگاه</Link>
+    <Link className={primary} href={base+`/artist/${product.store}`}>مشاهدهٔ فروشگاه</Link>
   </article>;
 }
 
@@ -80,7 +80,7 @@ export function MarketplaceHome({base, categories, products}: {
     {categories.length > 0 && <nav id="store-home-categories" className="store-categories store-market-categories" aria-label="دسته‌بندی کالاها">
       <a className="store-category store-category-active" href="#catalog">همهٔ محصولات</a>
       {categories.map(category => <Link key={category.code} className="store-category"
-        href={base+`/category/${category.code.toLowerCase()}/`}>{category.name}</Link>)}
+        href={base+`/category/${category.code.toLowerCase()}`}>{category.name}</Link>)}
     </nav>}
 
     <section className="store-market-highlights" aria-labelledby="market-highlights-title">

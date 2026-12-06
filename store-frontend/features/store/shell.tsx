@@ -40,7 +40,7 @@ export function Header(){
   <nav className="store-desktop-nav" aria-label="ناوبری فروشگاه">
    <div>
     <Link href="/#store-home-categories"><Grid2X2 size={18} aria-hidden/> دسته‌بندی کالاها</Link>
-    {categories.data?.results.slice(0,5).map(category=><Link key={category.code} href={`/category/${category.code.toLowerCase()}/`}>{category.name}</Link>)}
+    {categories.data?.results.slice(0,5).map(category=><Link key={category.code} href={`/category/${category.code.toLowerCase()}`}>{category.name}</Link>)}
     <Link className="store-desktop-orders" href="/account/orders/"><Package size={18} aria-hidden/> پیگیری سفارش</Link>
    </div>
   </nav>
@@ -87,7 +87,7 @@ export function Footer() {
           {categories.data?.results.length ? <section aria-labelledby="footer-categories">
             <h2 id="footer-categories">دسته‌بندی‌ها</h2>
             <div className="store-footer-categories">
-              {categories.data.results.map(c=><Link key={c.code} href={`/category/${c.code.toLowerCase()}/`}>{c.name}</Link>)}
+              {categories.data.results.map(c=><Link key={c.code} href={`/category/${c.code.toLowerCase()}`}>{c.name}</Link>)}
             </div>
           </section> : null}
           <section aria-labelledby="footer-milify">
@@ -111,7 +111,6 @@ export function Footer() {
     src="https://trustseal.enamad.ir/logo.aspx?id=8966597&Code=E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
     alt="نماد اعتماد الکترونیکی میلی‌فای استور"
     style={{ cursor: "pointer" }}
-    code="E7H077iA1pkIIjHZ8N1htMeKJDRTHnDu"
   />
 </a>
 

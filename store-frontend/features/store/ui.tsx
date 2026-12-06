@@ -14,7 +14,7 @@ export const label: Record<string,string> = { RESERVED:"در انتظار پرد
   PACKING:"بسته‌بندی", READY_TO_SHIP:"آماده ارسال", SHIPPED:"تحویل به شرکت ارسال", IN_TRANSIT:"در مسیر", OUT_FOR_DELIVERY:"آماده تحویل",
   DELIVERED:"تحویل شد", CANCELLED:"لغوشده", REFUNDED:"بازپرداخت‌شده", EXPIRED:"منقضی", FAILED:"پرداخت ناموفق", DELIVERY_FAILED:"عدم تحویل",
   RETURN_REQUESTED:"درخواست مرجوعی", RETURNED:"مرجوع‌شده" };
-export function pathFor(product:{slug:string;id:number}) { return `/product/${product.slug}-${product.id}/`; }
+export function pathFor(product:{slug:string;id:number}) { return `/product/${product.slug}-${product.id}`; }
 export function Picture({src,alt,className="",sizes="(max-width:640px) 50vw, 360px"}:{src?:string|null;alt:string;className?:string;sizes?:string}) {
   const [failedSrc, setFailedSrc] = useState<string>();
   return <div className={"store-picture "+className}>

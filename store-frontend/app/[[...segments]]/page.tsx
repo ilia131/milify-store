@@ -52,7 +52,7 @@ export default async function PageView({params,searchParams}:Props){
   const artist=await publicLookup<Store>(`artist-stores/${key}/`);
   if(artist.missing)notFound();
   return <>{trail}{artist.data&&<Structured data={{"@context":"https://schema.org","@type":"Organization",
-     name:artist.data.name,description:artist.data.description,url:`https://store.milify.ir/artist/${key}/`}}/>}
+     name:artist.data.name,description:artist.data.description,url:`https://store.milify.ir/artist/${key}`}}/>}
     <ArtistStore base="" id={key} initial={artist.data}/></>;
  }
  if(section==="product"&&key&&parts.length===2){
@@ -60,7 +60,7 @@ export default async function PageView({params,searchParams}:Props){
   if(!id)notFound();
   const {data:p,missing}=await publicLookup<Product>(`artist-merchandise/${id}/`);
   if(missing)notFound();
-  if(p&&key!==p.slug+"-"+p.id)redirect(`/product/${p.slug}-${p.id}/`);
+  if(p&&key!==p.slug+"-"+p.id)redirect(`/product/${p.slug}-${p.id}`);
   return <>{trail}{p&&<Structured data={{"@context":"https://schema.org","@type":"Product",name:p.title,description:p.description,image:p.images.map(i=>i.image),
    offers:p.variants.map(v=>({"@type":"Offer",price:String(Number(v.selling_price)*10),priceCurrency:"IRR",
     availability:`https://schema.org/${v.available?"InStock":"OutOfStock"}`,seller:{"@type":"Organization",name:p.artist_name}}))}}/>}
