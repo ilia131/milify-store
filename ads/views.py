@@ -1,5 +1,6 @@
 from django.db import transaction
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny, IsAdminUser, SAFE_METHODS
 
 from django.shortcuts import get_object_or_404
@@ -8,6 +9,8 @@ from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+
+from subscriptions.entitlements import audio_ad_free
 
 from .billing import bill_event
 from .models import (
@@ -123,19 +126,31 @@ def active_ads():
 
 class AdvertisementListCreateView(APIView):
     def get(self, request):
-        if request.user.is_authenticated and request.user.has_active_subscription:
-            return Response([])
-
         ads = active_ads()
         placement = request.query_params.get("placement", "").strip()
+        if audio_ad_free(request.user):
+            ads = ads.exclude(placement="PLAYER", ad_type="VIDEO")
+        elif request.user.is_authenticated and request.user.has_active_subscription:
+            return Response([], headers={"Cache-Control": "private, no-store"})
         if placement:
             ads = ads.filter(placement__iexact=placement)
-        return Response(AdvertisementSerializer(ads, many=True, context={"request": request}).data)
+        ad_type = request.query_params.get("ad_type", "").strip()
+        if ad_type:
+            ads = ads.filter(ad_type__iexact=ad_type)
+        return Response(AdvertisementSerializer(ads, many=True, context={"request": request}).data,
+                        headers={"Cache-Control": "private, no-store"})
+
+
+def eligible_ad(user, queryset, pk):
+    ad = get_object_or_404(queryset, pk=pk)
+    if ad.placement == "PLAYER" and ad.ad_type == "VIDEO" and audio_ad_free(user):
+        raise NotFound()
+    return ad
 
 
 class AdvertisementDetailView(APIView):
     def get(self, request, pk):
-        ad = get_object_or_404(active_ads(), pk=pk)
+        ad = eligible_ad(request.user, active_ads(), pk)
         return Response(AdvertisementSerializer(ad, context={"request": request}).data)
 
 
@@ -155,7 +170,7 @@ class AdImpressionView(APIView):
         serializer = AdProgressSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         progress = serializer.validated_data
-        ad = get_object_or_404(active_ads().select_for_update(of=("self",)), pk=ad_id)
+        ad = eligible_ad(request.user, active_ads().select_for_update(of=("self",)), ad_id)
         user = request.user if request.user.is_authenticated else None
         session_id = progress.pop("session_id")
 
@@ -196,7 +211,7 @@ class AdClickView(APIView):
     def post(self, request, ad_id):
         serializer = AdSessionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        ad = get_object_or_404(active_ads().select_for_update(of=("self",)), pk=ad_id)
+        ad = eligible_ad(request.user, active_ads().select_for_update(of=("self",)), ad_id)
         user = request.user if request.user.is_authenticated else None
         session_id = serializer.validated_data["session_id"]
 

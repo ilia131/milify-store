@@ -1,5 +1,6 @@
 "use client";
 
+import ListeningCheckout from "./ListeningCheckout";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -45,7 +46,7 @@ const Trackpacks = () => {
   // Current plan
   // --------------------------------
 
-  const premiumPlan = plans?.[0];
+  const premiumPlan = plans?.find((plan) => plan.listening_capacity == null);
 
   // --------------------------------
   // Purchase handler
@@ -378,4 +379,6 @@ const Trackpacks = () => {
   );
 };
 
-export default Trackpacks;
+export default function SubscriptionPage() {
+  return <><ListeningCheckout /><Trackpacks /></>;
+}

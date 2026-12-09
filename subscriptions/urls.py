@@ -1,5 +1,7 @@
 from django.urls import path
 
+from .zibal_views import ListeningEntitlement, SubscriptionCallback, SubscriptionCheckout, SubscriptionReceipt
+
 from .views import (
     SubscriptionPlanListView,
     MySubscriptionView,
@@ -25,6 +27,10 @@ from .admin_views import (
 
 
 urlpatterns = [
+    path("listening-entitlement/", ListeningEntitlement.as_view(), name="listening-entitlement"),
+    path("zibal/checkout/", SubscriptionCheckout.as_view(), name="subscription-zibal-checkout"),
+    path("zibal/payments/<uuid:pk>/", SubscriptionReceipt.as_view(), name="subscription-zibal-receipt"),
+    path("zibal/callback/", SubscriptionCallback.as_view(), name="subscription-zibal-callback"),
     
       path(
         "access/payments/",

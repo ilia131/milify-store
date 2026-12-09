@@ -3,9 +3,9 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-      name: 'Next.js PWA',
+      name: 'Milify',
       short_name: 'Milify',
-      description: 'A Progressive Web App built with Next.js',
+      description: 'Milify music',
       start_url: '/auth/login',
       display: 'standalone',
       background_color: '#ffffff',
@@ -14,12 +14,12 @@ export default function manifest(): MetadataRoute.Manifest {
         {
           src: "/Icons/milify-192.png",
           sizes: '192x192',
-          type: 'image/kagan',
+          type: 'image/png',
         },
         {
-          src: "/Icons/milify-192.png",
+          src: "/Icons/milify-512.png",
           sizes: '512x512',
-          type: 'image/sinazza',
+          type: 'image/png',
         },
       ],
     }

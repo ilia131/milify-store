@@ -27,10 +27,10 @@ class GatewayUnavailable(APIException):
     default_detail = "درگاه زیبال در دسترس نیست. دوباره تلاش کنید."
 
 
-def enabled():
+def enabled(callback_url=None):
     merchant = settings.ZIBAL_MERCHANT
     try:
-        callback = urlsplit(settings.ZIBAL_CALLBACK_URL)
+        callback = urlsplit(callback_url if callback_url is not None else settings.ZIBAL_CALLBACK_URL)
     except ValueError:
         return False
     return (
@@ -38,7 +38,8 @@ def enabled():
         and settings.ZIBAL_BASE_URL.rstrip("/") == "https://gateway.zibal.ir"
         and callback.scheme == "https" and bool(callback.hostname) and not callback.username
         and not callback.query and not callback.fragment
-        and callback.path == "/api/payments/zibal/callback/"
+        and callback.path == ("/api/subscriptions/zibal/callback/" if callback_url is not None
+                              else "/api/payments/zibal/callback/")
     )
 
 
@@ -47,8 +48,8 @@ def positive_number(value):
     return value if TRACK.fullmatch(value) else None
 
 
-def request_gateway(operation, **payload):
-    if not enabled():
+def request_gateway(operation, *, callback_url=None, **payload):
+    if not enabled(callback_url):
         raise GatewayUnavailable()
     try:
         response = requests.post(

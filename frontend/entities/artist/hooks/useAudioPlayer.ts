@@ -25,6 +25,8 @@ import {
   Advertisement,
 } from "@/redux/services/adsApiSlice";
 
+import { useGetListeningEntitlementQuery } from "@/redux/services/subscriptionApiSlice";
+
 import {
   useListenTracker,
 } from "./useListenTracker";
@@ -225,10 +227,14 @@ export const useAudioPlayer = () => {
    * --------------------------------------------------
    */
 
-  const {
-    data: playerAds = [],
-  } =
-    useGetPlayerAdsQuery();
+  const { data: entitlement, isError: entitlementError } = useGetListeningEntitlementQuery(undefined, {
+    pollingInterval: 30_000,
+    refetchOnMountOrArgChange: true,
+  });
+  const { currentData: playerAds = [] } = useGetPlayerAdsQuery(
+    entitlement?.audio_ad_free ? "image" : "all",
+    { skip: !entitlement && !entitlementError, refetchOnMountOrArgChange: true },
+  );
 
 
   /*

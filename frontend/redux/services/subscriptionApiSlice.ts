@@ -6,6 +6,8 @@ export interface SubscriptionPlan {
   description: string;
   price: string;
   duration_days: number;
+  listening_capacity: number | null;
+  listening_checkout: boolean;
 }
 
 export interface Subscription {
@@ -15,6 +17,19 @@ export interface Subscription {
   started_at: string;
   expires_at: string;
   is_active: boolean;
+}
+
+export interface ListeningEntitlement {
+  audio_ad_free: boolean;
+  subscription: Subscription | null;
+}
+
+export interface ListeningReceipt {
+  id: string;
+  status: "PENDING" | "SUCCESS" | "FAILED" | "CANCELLED";
+  amount: string;
+  checkout_url: string | null;
+  subscription: Subscription;
 }
 
 interface PurchaseSubscriptionResponse {
@@ -32,6 +47,28 @@ interface PurchaseSubscriptionRequest {
 export const subscriptionApi =
   apiSlice.injectEndpoints({
     endpoints: (builder) => ({
+
+      getListeningEntitlement: builder.query<ListeningEntitlement, void>({
+        query: () => "subscriptions/listening-entitlement/",
+        providesTags: ["MySubscription"],
+      }),
+      startListeningCheckout: builder.mutation<ListeningReceipt, { plan_id: string; request_key: string }>({
+        query: (body) => ({
+          url: "subscriptions/zibal/checkout/",
+          method: "POST",
+          body: { ...body, client: "pwa" },
+        }),
+      }),
+      getListeningReceipt: builder.query<ListeningReceipt, string>({
+        query: (id) => `subscriptions/zibal/payments/${encodeURIComponent(id)}/`,
+      }),
+      verifyListeningReceipt: builder.mutation<ListeningReceipt, string>({
+        query: (id) => ({
+          url: `subscriptions/zibal/payments/${encodeURIComponent(id)}/`,
+          method: "POST",
+        }),
+        invalidatesTags: ["MySubscription"],
+      }),
 
       getSubscriptionPlans:
         builder.query<
@@ -87,6 +124,10 @@ export const subscriptionApi =
   });
 
 export const {
+  useGetListeningEntitlementQuery,
+  useStartListeningCheckoutMutation,
+  useGetListeningReceiptQuery,
+  useVerifyListeningReceiptMutation,
   useGetSubscriptionPlansQuery,
   useGetMySubscriptionQuery,
   usePurchaseSubscriptionMutation,

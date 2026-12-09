@@ -32,6 +32,8 @@ PRODUCTION = os.getenv("DJANGO_ENV", "development") == "production"
 ZIBAL_MERCHANT = os.getenv("ZIBAL_MERCHANT", "").strip()
 ZIBAL_CALLBACK_URL = os.getenv("ZIBAL_CALLBACK_URL", "https://store.milify.ir/api/payments/zibal/callback/").strip()
 ZIBAL_BASE_URL = os.getenv("ZIBAL_BASE_URL", "https://gateway.zibal.ir").strip()
+ZIBAL_SUBSCRIPTION_CALLBACK_URL = os.getenv("ZIBAL_SUBSCRIPTION_CALLBACK_URL", "").strip()
+MILIFY_DESKTOP_ORIGIN = os.getenv("MILIFY_DESKTOP_ORIGIN", "").strip()
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 DEBUG = not PRODUCTION and os.getenv("DJANGO_DEBUG", "false").lower() == "true"
 FRONTEND_URL = os.getenv("DJANGO_FRONTEND_URL", "http://localhost:3000").rstrip("/")

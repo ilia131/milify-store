@@ -20,9 +20,9 @@ export interface Advertisement {
 
 export const adsApi = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
-    getPlayerAds: builder.query<Advertisement[], void>({
-      query: () => ({
-        url: "ads/advertisements/?placement=PLAYER",
+    getPlayerAds: builder.query<Advertisement[], "image" | "all">({
+      query: (mode) => ({
+        url: "ads/advertisements/?placement=PLAYER" + (mode === "image" ? "&ad_type=IMAGE" : ""),
         method: "GET",
       }),
       providesTags: ["PlayerAds"],

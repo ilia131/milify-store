@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from .entitlements import LISTENING_PLAN_IDS
 from .models import (
     SubscriptionPlan,
     Subscription,
@@ -9,6 +10,10 @@ from .models import (
 class SubscriptionPlanSerializer(
     serializers.ModelSerializer
 ):
+    listening_checkout = serializers.SerializerMethodField()
+
+    def get_listening_checkout(self, plan) -> bool:
+        return plan.is_active and str(plan.pk) in LISTENING_PLAN_IDS
 
     class Meta:
         model = SubscriptionPlan
@@ -20,6 +25,7 @@ class SubscriptionPlanSerializer(
             "price",
             "duration_days",
             "listening_capacity",
+            "listening_checkout",
         ]
 
 
